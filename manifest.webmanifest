@@ -1,0 +1,14 @@
+{
+  "name": "Düğün Defteri",
+  "short_name": "Düğün Defteri",
+  "description": "Şifreli düğün, nişan ve ev kurma planlayıcısı: görevler, bütçe, davetliler ve takı defteri.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#8a1230",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

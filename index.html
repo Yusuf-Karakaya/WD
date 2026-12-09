@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Düğün Defteri</title>
+<meta name="claude:search" content="Türkçe düğün ve nişan planlama uygulaması: kız isteme, söz, nişan, kına, nikah, çeyiz, ev kurma, düğün ve balayı için 250'yi aşkın hazır görev, 2026 fiyat aralıklarıyla bütçe, kız ve erkek tarafı masraf dağılımı, davetli listesi ve takı defteri. Görevleri işaretler, anlaşılan ve ödenen tutarları girersiniz. Kırmızı kurdele üzerinde altın yüzük halkalarıyla ilerleyen bir düğün ajandası, wedding planner checklist.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8a1230">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="hero-top">
+      <div class="hero-title">
+        <h1>Düğün Defteri</h1>
+        <p class="couple" id="couple">İsteme'den balayına eksiksiz plan</p>
+      </div>
+      <div class="count" id="count" aria-live="polite"></div>
+    </div>
+    <div class="route-wrap scroll" id="routeWrap"><ol class="route" id="route"></ol></div>
+    <p class="hero-note" id="heroNote" hidden></p>
+  </div>
+</header>
+
+<section class="stats" id="stats" aria-label="Özet"></section>
+
+<nav class="tabs" id="tabs" aria-label="Bölümler">
+  <div class="tabs-in scroll">
+    <a href="#liste" data-v="liste">Yapılacaklar</a>
+    <a href="#butce" data-v="butce">Bütçe</a>
+    <a href="#davetli" data-v="davetli">Davetliler</a>
+    <a href="#taki" data-v="taki">Takı defteri</a>
+    <a href="#rehber" data-v="rehber">Rehber</a>
+    <a href="#ayarlar" data-v="ayarlar">Ayarlar</a>
+    <button type="button" class="lockbtn" data-act="locknow" aria-label="Defteri kilitle"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" fill="currentColor"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="2"/></svg>Kilitle</button>
+  </div>
+</nav>
+
+<div class="conn" id="conn" hidden></div>
+
+<main id="main">
+
+  <!-- YAPILACAKLAR -->
+  <section class="view" id="v-liste">
+    <div class="filters">
+      <label class="search"><span class="sr">Ara</span>
+        <input type="search" id="q" placeholder="Ara: gelinlik, nikah, buzdolabı…" autocomplete="off">
+      </label>
+      <div class="frow">
+        <label class="sel"><span class="sr">Bölüm</span><select id="fcat"></select></label>
+        <label class="sel"><span class="sr">Durum</span>
+          <select id="fst">
+            <option value="all">Tüm durumlar</option>
+            <option value="todo">Yapılacaklar</option>
+            <option value="late">Zamanı geçenler</option>
+            <option value="money">Tutarı girilmemiş</option>
+            <option value="done">Tamamlananlar</option>
+            <option value="skip">Gerek yok dediklerim</option>
+            <option value="opt">Opsiyoneller</option>
+          </select>
+        </label>
+      </div>
+      <div class="frow">
+        <div class="seg" id="fside" role="group" aria-label="Taraf">
+          <button type="button" data-v="all">Hepsi</button>
+          <button type="button" data-v="k">Kız</button>
+          <button type="button" data-v="e">Erkek</button>
+          <button type="button" data-v="o">Ortak</button>
+        </div>
+        <div class="seg" id="fgrp" role="group" aria-label="Gruplama">
+          <button type="button" data-v="cat">Bölüme göre</button>
+          <button type="button" data-v="time">Zamana göre</button>
+        </div>
+      </div>
+    </div>
+    <div class="listbar">
+      <p id="listInfo"></p>
+      <div class="listbtns">
+        <button type="button" class="btn ghost" data-act="foldall">Tümünü daralt</button>
+        <button type="button" class="btn" data-act="additem">+ Kalem ekle</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- BÜTÇE -->
+  <section class="view" id="v-butce" hidden>
+    <div class="bhead">
+      <div>
+        <h2 id="bTitle">Bütçe</h2>
+        <p class="lead" id="bLead"></p>
+      </div>
+      <div class="levels" id="bLevels"></div>
+    </div>
+    <div class="panel bset">
+      <div class="seg wide" id="blevel" role="group" aria-label="Bütçe seviyesi">
+        <button type="button" data-v="e">Ekonomik</button>
+        <button type="button" data-v="o">Orta</button>
+        <button type="button" data-v="l">Lüks</button>
+      </div>
+      <div class="fgrid">
+        <label>Düğün davetlisi<input id="s-gdugun" class="dat" inputmode="numeric" autocomplete="off"></label>
+        <label>Nişan davetlisi<input id="s-gnisan" class="dat" inputmode="numeric" autocomplete="off"></label>
+        <label>Kına davetlisi<input id="s-gkina" class="dat" inputmode="numeric" autocomplete="off"></label>
+        <label>Gram altın (₺)<input id="s-gold" class="dat" inputmode="numeric" autocomplete="off"></label>
+        <label>Hedef bütçe (₺)<input id="s-target" class="dat" inputmode="numeric" autocomplete="off" placeholder="İsteğe bağlı"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="s-opt"> Opsiyonel kalemleri tahmine dahil et</label>
+      <p class="hint" id="goldHint"></p>
+    </div>
+    <div id="budget"></div>
+  </section>
+
+  <!-- DAVETLİLER -->
+  <section class="view" id="v-davetli" hidden>
+    <h2>Davetliler</h2>
+    <p class="lead" id="gLead">Kişileri ekleyin, hangi etkinliğe çağrıldıklarını ve katılım durumlarını tutun.</p>
+    <div id="gSum"></div>
+    <form class="panel addform" id="gForm" autocomplete="off">
+      <h3>Davetli ekle</h3>
+      <div class="fgrid">
+        <label class="span2">Ad soyad / aile<input id="g-ad" required placeholder="Örn. Yılmaz ailesi"></label>
+        <label>Kişi sayısı<input id="g-n" inputmode="numeric" value="2"></label>
+        <label>Taraf<select id="g-s"><option value="k">Kız tarafı</option><option value="e">Erkek tarafı</option><option value="o">Ortak</option></select></label>
+        <label>Grup<select id="g-gr"><option>Aile</option><option>Akraba</option><option>Arkadaş</option><option>İş</option><option>Komşu</option><option>Diğer</option></select></label>
+        <label>Telefon<input id="g-tel" inputmode="tel" placeholder="İsteğe bağlı"></label>
+      </div>
+      <fieldset class="evs"><legend>Davet edildiği etkinlikler</legend>
+        <label class="check"><input type="checkbox" id="g-ev-isteme"> Söz</label>
+        <label class="check"><input type="checkbox" id="g-ev-nisan" checked> Nişan</label>
+        <label class="check"><input type="checkbox" id="g-ev-kina"> Kına</label>
+        <label class="check"><input type="checkbox" id="g-ev-dugun" checked> Düğün</label>
+      </fieldset>
+      <button class="btn" type="submit">Ekle</button>
+    </form>
+    <div class="gtools">
+      <label class="search"><span class="sr">Davetli ara</span><input type="search" id="gq" placeholder="Davetli ara…" autocomplete="off"></label>
+      <div class="seg" id="gside" role="group" aria-label="Taraf">
+        <button type="button" data-v="all">Hepsi</button>
+        <button type="button" data-v="k">Kız</button>
+        <button type="button" data-v="e">Erkek</button>
+        <button type="button" data-v="o">Ortak</button>
+      </div>
+    </div>
+    <div id="gList"></div>
+  </section>
+
+  <!-- TAKI DEFTERİ -->
+  <section class="view" id="v-taki" hidden>
+    <h2>Takı defteri</h2>
+    <p class="lead">Söz, nişan, kına ve düğünde kimin ne taktığını kaydedin. Değer, Bütçe sekmesindeki gram altın fiyatıyla tahmin edilir; ileride karşılık verirken işinize yarar.</p>
+    <div id="tSum"></div>
+    <form class="panel addform" id="tForm" autocomplete="off">
+      <h3>Takı ekle</h3>
+      <div class="fgrid">
+        <label class="span2">Kim taktı<input id="t-kim" required placeholder="Örn. Hatice teyze"></label>
+        <label>Taraf<select id="t-s"><option value="k">Kız tarafı</option><option value="e">Erkek tarafı</option><option value="o">Ortak / dost</option></select></label>
+        <label>Etkinlik<select id="t-et"><option value="isteme">Söz</option><option value="nisan">Nişan</option><option value="kina">Kına</option><option value="dugun" selected>Düğün</option></select></label>
+        <label>Ne taktı<select id="t-tur"></select></label>
+        <label id="t-qwrap">Adet<input id="t-q" inputmode="decimal" value="1"></label>
+        <label class="span2">Not<input id="t-not" placeholder="İsteğe bağlı"></label>
+      </div>
+      <button class="btn" type="submit">Ekle</button>
+    </form>
+    <div id="tList"></div>
+  </section>
+
+  <!-- REHBER -->
+  <section class="view prose" id="v-rehber" hidden>
+    <h2>Rehber: 2026'da evlenmek</h2>
+    <p class="lead">Listedeki fiyat aralıkları ve notlar aşağıdaki kaynaklardan derlendi. Fiyatlar 9 Aralık 2026 itibarıyladır; şehir, sezon ve firmaya göre değişir, kesin rakam için yazılı teklif alın.</p>
+
+    <h3>Evlenmenin maliyeti</h3>
+    <div class="facts">
+      <div><b>1,8 milyon ₺</b><span>Düğün, söz-nişan, kına ve ev kurma dahil ortalama toplam (KONDA &amp; Düğün.com, 2025'te evlenen 1.060 çift)</span></div>
+      <div><b>850 bin – 4,3 milyon ₺</b><span>Alt gelir grubunda ~850 bin, ortada ~2 milyon, üst grupta ~4,3 milyon ₺</span></div>
+      <div><b>530 kişi</b><span>2025'te düğünlerde ortalama davetli sayısı; en yoğun aylar Ağustos ve Eylül</span></div>
+      <div><b>%65</b><span>Masrafı takılarla karşılayan çiftler; yaklaşık yarısı aile desteği alıyor, %20'si kredi kullanıyor</span></div>
+      <div><b>45 bin ₺</b><span>Ortalama gelinlik masrafı; gelinlerin %40'ı birden fazla gelinlik giyiyor</span></div>
+      <div><b>30 bin ₺</b><span>Fotoğraf ve video için ortalama bütçe; çiftlerin %63'ü dış çekim yaptırıyor</span></div>
+    </div>
+    <p>Yeniçağ'ın Kasım 2026 hesabına göre 300 kişilik bir düğünün yalnızca gelinlik, damatlık, salon, saç-makyaj ve fotoğraf-video kalemleri ekonomik seçimlerle <b>63.000 ₺</b>, orta bütçede <b>257.580 ₺</b>, üst segmentte <b>597.950 ₺</b> tutuyor. Altın, alyans, beyaz eşya, mobilya, kira, balayı, nikah, nişan ve kına bu rakamlara dahil değil.</p>
+
+    <h3>Kim ne alır? (geleneksel dağılım)</h3>
+    <div class="scroll">
+      <table class="stack kim">
+        <thead><tr><th>Aşama</th><th>Erkek tarafı</th><th>Kız tarafı</th></tr></thead>
+        <tbody>
+          <tr><td>İsteme &amp; söz</td><td>Söz yüzüğü, söz elbisesi, çiçek ve çikolata, söz takısı, gelin bohçası</td><td>İsteme ikramı, damat bohçası</td></tr>
+          <tr><td>Nişan</td><td>Nişan elbisesi ve aksesuarları, nişan yüzükleri, takı seti</td><td>Nişan mekanı ve organizasyonu, damada hediye (saat vb.)</td></tr>
+          <tr><td>Kına</td><td>Kına kıyafeti (bindallı), kına ve çerez, damadın annesinin avuç altını</td><td>Kına organizasyonu ve mekanı, kınalıklar</td></tr>
+          <tr><td>Çeyiz &amp; ev</td><td>Beyaz eşya, oturma odası, yemek odası, televizyon</td><td>Yatak odası, ev tekstili (nevresim, havlu, halı, perde), mutfak ve banyo çeyizi</td></tr>
+          <tr><td>Düğün</td><td>Gelinlik, düğün salonu ve organizasyon, müzik, fotoğraf, takı seti</td><td>Damatlık, damada düğün hediyesi</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="hint">Kaynak: Düğün.com derlemesi. Bağlayıcı bir kural değildir; yöreye ve aileye göre değişir, giderek daha fazla çift masrafları ortak karşılıyor. Listede her kalemin tarafını değiştirebilirsiniz.</p>
+
+    <h3>Resmi nikah adım adım</h3>
+    <ol>
+      <li><b>Tarih ve salon:</b> Nikahı kıyacağınız belediyenin evlendirme memurluğundan yer ayırtın; birçok belediye başvuruyu 6 ay önceden alıyor.</li>
+      <li><b>Sağlık raporu:</b> Türk Medeni Kanunu gereği zorunlu. Aile hekiminize birlikte gidin; erkek adaydan talasemi ve orak hücre taşıyıcılığı için kan alınır (Evlilik Öncesi Hemoglobinopati Tarama Programı, 81 ilde).</li>
+      <li><b>Belgeler:</b> Kimlik kartları, sağlık raporları, vesikalık fotoğraflar. Yabancı uyruklu eş için bekarlık belgesi, apostil ve yeminli tercüme. Belge listesi ve fotoğraf adedi belediyeye göre değişebilir; telefonla teyit edin.</li>
+      <li><b>Başvuru ve ücretler:</b> Evlenme beyannamesi memurlukta birlikte doldurulur. Nikah ücreti Türkiye genelinde ortalama 1.500–5.000 ₺ (İstanbul Kadıköy: hafta içi 5.710 ₺, hafta sonu 8.710 ₺); aile cüzdanı ~1.202 ₺.</li>
+      <li><b>Nikah günü:</b> Kimlikleriniz ve iki reşit şahit (kimlikleriyle).</li>
+      <li><b>Sonrası:</b> Soyadı değişen eş kimlik kartını yeniler; taşındıktan sonra 20 iş günü içinde adres beyanı yapılır.</li>
+    </ol>
+    <p class="hint">2017'den beri il ve ilçe müftülükleri de resmi nikah kıyabiliyor. Dini nikah resmi nikahtan sonra kıyılır.</p>
+
+    <h3>Evlilik kredisi (Aile ve Gençlik Fonu)</h3>
+    <ul>
+      <li>18–25 yaş çiftlere <b>250.000 ₺</b>; eşlerden en az biri 26–29 yaşındaysa <b>200.000 ₺</b> (Ocak 2026'dan itibaren).</li>
+      <li>Faizsiz; 48 ay vade, ilk 24 ay geri ödemesiz. Çocuk sahibi olunursa ödemelerde erteleme imkanı var.</li>
+      <li>Başvuru e-Devlet üzerinden <a href="https://ailegenclikfonu.aile.gov.tr/">ailegenclikfonu.aile.gov.tr</a>; başvurunun ardından evlilik öncesi eğitim ve danışmanlık süreci var.</li>
+      <li>Şartlar: yaş, Türkiye'de ikamet, gelir sınırı (2026'da yükseltildi), daha önce bu destekten yararlanmamış olmak. Güncel gelir sınırını resmi siteden kontrol edin.</li>
+    </ul>
+
+    <h3>İzinler</h3>
+    <p>Kanunen evlenen işçiye 3 gün, memura 7 gün ücretli evlilik izni verilir. Balayı için yıllık izinle birleştirin.</p>
+
+    <h3>Bütçeyi korumak için</h3>
+    <ul>
+      <li>Davetli sayısı en büyük çarpandır: yemek, salon, davetiye ve hediyelik hepsi kişi sayısıyla büyür.</li>
+      <li>Hafta içi, gündüz ve sezon dışı (Kasım–Mart) tarihler belirgin şekilde daha uygundur.</li>
+      <li>Teklifleri aynı kişi sayısı, saat ve paket içeriğiyle karşılaştırın; kapora, iptal ve fazla mesai şartlarını yazılı alın.</li>
+      <li>Gelinlik ve kına kıyafetinde kiralama, beyaz eşyada çeyiz paketleri ciddi fark yaratır.</li>
+      <li>Altını faturalı alın, ayar ve gramı yazdırın; işçilik pazarlığa açıktır.</li>
+      <li>Her anlaşmayı ve ödemeyi bu defterdeki kaleme işleyin; Bütçe sekmesi kalan ödemeleri tarih sırasıyla gösterir.</li>
+    </ul>
+
+    <h3>Kaynaklar</h3>
+    <ul class="src">
+      <li><a href="https://www.sozcu.com.tr/dugun-harcamalari-milyonlari-asiyor-p318727">Sözcü: KONDA &amp; Düğün.com evlilik maliyeti araştırması (Mayıs 2026)</a></li>
+      <li><a href="https://www.yenicaggazetesi.com/evlenmenin-2027-faturasi-hesaplandi-dugun-masrafi-600-bin-tlyi-buluyor-1093346h.htm">Yeniçağ: Gelinlik, damatlık, salon, saç-makyaj, fotoğraf fiyatları (Kasım 2026)</a></li>
+      <li><a href="https://www.iscihaber.net/yasam/sozden-dugune-evlilik-hazirliklari-kim-ne-alir-ve-masraflar-nasil-paylasilir/129944">İşçi Haber / Düğün.com: Sözden düğüne kim ne alır</a></li>
+      <li><a href="https://www.dunya.com/ekonomi/evlenecek-genclere-250-bin-tl-faizsiz-kredi-destegi-basvuru-sartlari-degisti-gelir-siniri-yukseltildi-haberi-836640">Dünya: 2026 faizsiz evlilik kredisi şartları (Ağustos 2026)</a></li>
+      <li><a href="https://www.karekod.org/blog/dugun-salonu-fiyatlari/">Karekod: Düğün salonu fiyatları 2026</a></li>
+      <li><a href="https://www.karekod.org/blog/gelin-makyaj-fiyatlari/">Karekod: Gelin makyaj fiyatları 2026</a></li>
+      <li><a href="https://www.ntv.com.tr/ntvpara/nikah-masasina-oturmanin-bedeli-ilce-ilce-degisiyor-istanbulda-nikah-ucretleri,j-Gvgso630C_mlgKs1agxg">NTV: İstanbul'da ilçe ilçe nikah ücretleri</a></li>
+      <li><a href="https://www.gazetebirlik.com/yasam/evlilik-cuzdani-guncel-ucreti-2026-aile-cuzdani-ucreti-ne-kadar-oldu-evlilik-cuzdani-bedeli-kac-tl-nereye-ve-nasil-odenir-zam-orani-yuzde-kac/969232">Gazete Birlik: 2026 aile cüzdanı ücreti</a></li>
+      <li><a href="https://hsgm.saglik.gov.tr/depo/birimler/cocuk-ergen-sagligi-db/Programlar/EVLILIK_ONCESI_HEMOGLOBINOPATI_TARAMA_PROGRAMI_SAHA_REHBERI.pdf">Sağlık Bakanlığı: Evlilik Öncesi Hemoglobinopati Tarama Programı</a></li>
+      <li><a href="https://armut.com/fiyatlari/nisan-organizasyon_307">Armut: Nişan, kına, fotoğrafçı, DJ ve orkestra fiyat talepleri (2026)</a></li>
+      <li><a href="https://www.karar.com/guncel-haberler/nisan-ve-kiz-istemelerinin-trendi-degisti-artik-baklava-tepsisi-ilgi-2031049">Karar: Kız istemede baklava tepsisi trendi</a></li>
+      <li><a href="https://www.jollytur.com/yurt-disi-balayi-turlari">Jolly Tur: Yurt dışı balayı turları (2026)</a></li>
+      <li><a href="https://www.arcelik.com.tr/blog/2026-ceyiz-listesi-beyaz-esya-ve-ev-aletleri">Arçelik: 2026 çeyiz listesi</a></li>
+      <li><a href="https://www.cimri.com/dugun-davetiyesi">Cimri / Akakçe / Çiçeksepeti: davetiye, nikah şekeri ve alyans fiyat listeleri</a></li>
+      <li><a href="https://www.sozcu.com.tr/finans/gram-altin">Gram altın: 9 Aralık 2026 ~6.211 ₺</a></li>
+    </ul>
+  </section>
+
+  <!-- AYARLAR -->
+  <section class="view" id="v-ayarlar" hidden>
+    <h2>Ayarlar</h2>
+    <div class="panel">
+      <h3>Çift</h3>
+      <div class="fgrid">
+        <label>Gelin<input id="s-gelin" class="dat" autocomplete="off" placeholder="Ad"></label>
+        <label>Damat<input id="s-damat" class="dat" autocomplete="off" placeholder="Ad"></label>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Tarihler</h3>
+      <p class="hint">Boş bıraktığınız tarihler düğün tarihine göre tahmin edilir (nişan ~5 ay, söz nişandan ~1,5 ay önce, kına 1 gün önce, nikah düğün günü). Görevlerin son tarihleri bunlara göre hesaplanır.</p>
+      <div class="fgrid">
+        <label>Düğün<input type="date" id="d-dugun" class="dat"></label>
+        <label>Nikah<input type="date" id="d-nikah" class="dat"></label>
+        <label>Kına gecesi<input type="date" id="d-kina" class="dat"></label>
+        <label>Nişan<input type="date" id="d-nisan" class="dat"></label>
+        <label>İsteme &amp; söz<input type="date" id="d-isteme" class="dat"></label>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Şifre ve gizlilik</h3>
+      <p id="secInfo"></p>
+      <label class="check"><input type="checkbox" id="s-remember"> Bu cihazda açık kalsın (her açılışta şifre sorulmaz)</label>
+      <div class="btnrow">
+        <button type="button" class="btn" data-act="chpw">Şifreyi değiştir</button>
+        <button type="button" class="btn ghost" data-act="locknow">Şimdi kilitle</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Kayıt ve yedek</h3>
+      <p id="storeInfo"></p>
+      <div class="btnrow">
+        <button type="button" class="btn" data-act="exportjson">Yedeği indir (JSON)</button>
+        <button type="button" class="btn ghost" data-act="copyjson">Yedeği kopyala</button>
+        <button type="button" class="btn ghost" data-act="exportcsv">Listeyi indir (Excel/CSV)</button>
+        <label class="btn ghost file">Yedekten yükle<input type="file" id="importFile" accept=".json,application/json"></label>
+        <button type="button" class="btn ghost" data-act="pastejson">Yapıştırarak yükle</button>
+        <button type="button" class="btn ghost" data-act="print" id="printBtn" hidden>Yazdır</button>
+      </div>
+    </div>
+    <div class="panel danger">
+      <h3>Sıfırla</h3>
+      <p class="hint">Tüm işaretleri, tutarları, notları, davetlileri ve takı kayıtlarını siler; şifreniz aynı kalır. Önce yedek almanızı öneririz.</p>
+      <button type="button" class="btn warn" data-act="reset">Her şeyi sıfırla</button>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Fiyatlar 9 Aralık 2026 itibarıyla haber, ilan ve pazaryeri verilerinden derlenmiş tahmini aralıklardır. Kesin rakam için yazılı teklif alın.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="dlg"></dialog>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
