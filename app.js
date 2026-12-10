@@ -90,7 +90,7 @@ const TUR = {
 };
 const RSVP = { '': 'Cevap bekleniyor', y: 'Geliyor', n: 'Gelmiyor', m: 'Belki' };
 const OFFS = [[365, '~1 yıl önce'], [270, '~9 ay önce'], [180, '~6 ay önce'], [120, '~4 ay önce'], [90, '~3 ay önce'], [60, '~2 ay önce'], [30, '~1 ay önce'], [14, '2 hafta önce'], [7, '1 hafta önce'], [1, '1 gün önce'], [0, 'Etkinlik günü'], [-7, '1 hafta sonra'], [-30, '1 ay sonra']];
-const TB = [['late', 'Zamanı geçenler'], ['w', 'Önümüzdeki 7 gün'], ['m', '8–30 gün içinde'], ['q', '1–3 ay içinde'], ['h', '3–6 ay içinde'], ['y', '6 aydan sonra'], ['done', 'Tamamlanan ve gerekmeyenler']];
+const TB = [['late', 'Zamanı geçenler'], ['now', 'Bir an önce yapılacaklar'], ['w', 'Önümüzdeki 7 gün'], ['m', '8–30 gün içinde'], ['q', '1–3 ay içinde'], ['h', '3–6 ay içinde'], ['y', '6 aydan sonra'], ['done', 'Tamamlanan ve gerekmeyenler']];
 const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const RINGS = '<svg class="rings" viewBox="0 0 120 76" width="120" height="76" aria-hidden="true"><circle cx="46" cy="44" r="25" fill="none" stroke="#f3c768" stroke-width="7"/><circle cx="74" cy="44" r="25" fill="none" stroke="#e7b552" stroke-width="7"/><path d="M74 4l7 8-7 8-7-8z" fill="#fff"/></svg>';
 
@@ -103,7 +103,7 @@ for (const c of D.cats) (D.items[c.id] || []).forEach((r, i) => {
 });
 
 /* ---------- Durum ---------- */
-const DEF = { gelin: '', damat: '', dates: { isteme: '', nisan: '', kina: '', nikah: '', dugun: '' }, guests: { nisan: 100, kina: 80, dugun: 300 }, level: 'o', gold: D.goldDefault, opt: false, target: 0 };
+const DEF = { gelin: '', damat: '', dset: '', dates: { isteme: '', nisan: '', kina: '', nikah: '', dugun: '' }, guests: { nisan: 100, kina: 80, dugun: 300 }, level: 'o', gold: D.goldDefault, opt: false, target: 0 };
 const emptyState = () => ({ settings: clone(DEF), items: {}, guests: {}, gifts: {} });
 let S = emptyState();
 
@@ -112,7 +112,7 @@ const num = (v, lo, hi) => { const n = +v; return Number.isFinite(n) ? Math.min(
 function normSettings(v) {
   v = v && typeof v === 'object' ? v : {};
   const o = clone(DEF);
-  o.gelin = str(v.gelin, 40); o.damat = str(v.damat, 40);
+  o.gelin = str(v.gelin, 40); o.damat = str(v.damat, 40); o.dset = isYmd(v.dset) ? v.dset : '';
   const dt = v.dates && typeof v.dates === 'object' ? v.dates : {};
   for (const k of Object.keys(o.dates)) o.dates[k] = isYmd(dt[k]) ? dt[k] : '';
   const g = v.guests && typeof v.guests === 'object' ? v.guests : {};
@@ -193,14 +193,22 @@ function est(it, lvl = S.settings.level) {
 const counts = it => !it.skip && (!it.o || S.settings.opt || it.a > 0 || it.p > 0 || it.done);
 const planOf = (it, lvl) => it.skip ? 0 : it.a > 0 ? it.a : Math.max(est(it, lvl), it.p);
 
+/* planlamaya başlanan gün: bundan önce süresi dolmuş görevler "gecikmiş" değil "bir an önce" sayılır */
+function startDay() {
+  const a = pd(S.settings.dset), l = Crypt.lock && +Crypt.lock.at ? new Date(+Crypt.lock.at) : null;
+  if (l) l.setHours(0, 0, 0, 0);
+  return a && l ? (a > l ? a : l) : a || l || null;
+}
 function model() {
-  const E = evDates(), t0 = today0(), list = [], map = {};
+  const E = evDates(), t0 = today0(), list = [], map = {}, s0 = startDay();
   const push = (b, st, cu) => {
     st = st || {};
     const it = Object.assign({}, b, { cu, side: okSide(st.s) || b.s, done: !!st.d, skip: !!st.sk, a: +st.a || 0, p: +st.p || 0, n: st.n || '', dd: st.dd || '' });
     it.due = (it.dd && pd(it.dd)) || addD(E.d[CAT[it.c].ref], -it.off);
     it.dl = diffD(it.due, t0);
-    it.late = !E.sample && !it.done && !it.skip && it.dl < 0;
+    const open = !it.done && !it.skip;
+    it.asap = open && it.dl < 0 && (E.sample || (!it.dd && s0 && it.due < s0));
+    it.late = open && it.dl < 0 && !it.asap;
     list.push(it); map[it.id] = it;
   };
   for (const b of BASE) push(b, S.items[b.id], false);
@@ -345,12 +353,15 @@ function cancelDeb() { for (const v of deb.values()) clearTimeout(v.t); deb.clea
 /* ---------- Uygulama durumu ---------- */
 const App = {
   unlocked: false, started: false, gateMode: '', triedKey: false,
-  view: 'liste', open: new Set(), groupIds: {},
-  ui: { fcat: 'all', fst: 'all', fside: 'all', fgrp: 'cat', folded: {}, gside: 'all' }
+  view: 'liste', open: new Set(), groupIds: {}, fx: new Set(), fsig: '',
+  ui: { fcat: 'all', fst: 'all', fside: 'all', fgrp: 'cat', folded: {}, gside: 'all', introSkip: false, lastEt: 'dugun', lastS: 'k', lastTS: 'k' }
 };
 const UIKEY = 'dugun-defteri-ui';
 try { const u = JSON.parse(localStorage.getItem(UIKEY) || 'null'); if (u && typeof u === 'object') Object.assign(App.ui, u, { folded: u.folded && typeof u.folded === 'object' ? u.folded : {} }); } catch (e) { /* yok */ }
 if (App.ui.fcat !== 'all' && !CAT[App.ui.fcat]) App.ui.fcat = 'all';
+if (!GEV.includes(App.ui.lastEt)) App.ui.lastEt = 'dugun';
+if (!okSide(App.ui.lastS)) App.ui.lastS = 'k';
+if (!okSide(App.ui.lastTS)) App.ui.lastTS = 'k';
 const saveUI = () => { try { localStorage.setItem(UIKEY, JSON.stringify(App.ui)); } catch (e) { /* yok */ } };
 
 function conn(msg, btn) {
@@ -463,8 +474,7 @@ async function lockNow(o = {}) {
   gate(Store.lock ? 'unlock' : 'setup', { msg: o.msg });
 }
 function clearDOM() {
-  ['#list', '#budget', '#gList', '#tList', '#gSum', '#tSum', '#stats', '#route', '#count', '#bLevels', '#bLead', '#listInfo', '#secInfo', '#storeInfo'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
-  $('#couple').textContent = '';
+  ['#list', '#budget', '#gList', '#tList', '#gSum', '#tSum', '#summary', '#listInfo', '#fchips'].forEach(s => { const e = $(s); if (e) e.innerHTML = ''; });
   $$('#v-ayarlar input, #v-butce input, #q, #gq').forEach(i => { if (i.type === 'checkbox') i.checked = false; else if (i.type !== 'file') i.value = ''; });
 }
 
@@ -525,16 +535,21 @@ function setView(v, initial) {
   if (!VIEWS.includes(v)) v = 'liste';
   App.view = v;
   $$('.view').forEach(s => { s.hidden = s.id !== 'v-' + v; });
-  $$('#tabs a').forEach(a => { if (a.dataset.v === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  const a = $('#tabs a[aria-current=page]');
-  if (a) { const c = a.parentElement; if (a.offsetLeft < c.scrollLeft || a.offsetLeft + a.offsetWidth > c.scrollLeft + c.clientWidth) c.scrollLeft = a.offsetLeft - 16; }
+  const nv = v === 'rehber' ? 'ayarlar' : v;
+  $$('#tabs a').forEach(a => { if (a.dataset.v === nv) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   renderAll();
   if (App.jump) {
     const el = document.getElementById('it-' + App.jump); App.jump = null;
     if (el) { el.scrollIntoView({ block: 'center' }); el.querySelector('.ib').focus({ preventScroll: true }); }
     return;
   }
-  if (!initial) { const top = $('#tabs').offsetTop; if (window.scrollY > top) window.scrollTo(0, top); }
+  if (App.toList) { App.toList = false; toListTop(); return; }
+  if (!initial) window.scrollTo(0, 0);
+}
+function toListTop() {
+  const t = $('#ltools'); if (!t) return;
+  const y = t.getBoundingClientRect().top + window.scrollY - 12;
+  if (Math.abs(window.scrollY - y) > 4) window.scrollTo(0, y);
 }
 function go(v) { if (location.hash !== '#' + v) location.hash = v; else setView(v); }
 function reveal(id) { App.jump = id; if (App.view !== 'liste') go('liste'); else setView('liste', true); }
@@ -546,8 +561,7 @@ function renderAll() {
   const li = a && a.closest && a.closest('.it');
   const act = a && a.dataset && a.dataset.act;
   const M = model();
-  renderHero(M); renderStats(M);
-  if (App.view === 'liste') renderList(M);
+  if (App.view === 'liste') { renderSummary(M); renderList(M); }
   else if (App.view === 'butce') renderBudget(M);
   else if (App.view === 'davetli') renderGuests();
   else if (App.view === 'taki') renderGifts();
@@ -559,62 +573,47 @@ function renderAll() {
   }
 }
 
-/* ----- Üst bant ----- */
-function renderHero(M) {
+/* ----- Özet kartı ----- */
+const fDM = d => d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+function renderSummary(M) {
+  const box = $('#summary'); if (!box) return;
   const st = S.settings, E = M.E, t0 = M.t0;
-  $('#couple').textContent = st.gelin || st.damat ? `${st.gelin || 'Gelin'} & ${st.damat || 'Damat'}` : "İsteme'den balayına eksiksiz plan";
-  const dd = diffD(E.d.dugun, t0);
-  let c;
-  if (E.sample) c = '<span>Düğün tarihini<br>henüz girmediniz</span><button type="button" class="cta" data-go="ayarlar">Tarih seçin</button>';
-  else if (dd > 0) c = `<b>${NF.format(dd)}</b><span>gün kaldı<br><small>${esc(fDateW(E.d.dugun))}</small></span>`;
-  else if (dd === 0) c = '<b>Bugün</b><span>düğün günü!<br><small>Mutluluklar</small></span>';
-  else c = `<span>Evliliğinizin ${NF.format(-dd + 1)}. günü<br><small>Bir ömür mutluluklar</small></span>`;
-  $('#count').innerHTML = c;
-
-  const prog = {};
-  for (const e of D.events) prog[e.id] = [0, 0];
-  for (const it of M.list) {
-    if (it.skip || it.off < 0) continue;
-    const r = prog[CAT[it.c].ref]; r[1]++; if (it.done) r[0]++;
-  }
-  const stops = D.events.map(e => ({ e, d: E.d[e.id], est: !!E.est[e.id] })).sort((a, b) => a.d - b.d || a.e.i - b.e.i);
-  const nextI = stops.findIndex(s => s.d >= t0);
-  let html = stops.map((s, i) => {
-    const [dn, tot] = prog[s.e.id]; const p = tot ? Math.round(dn / tot * 100) : 0;
-    const cls = s.d < t0 ? ' past' : i === nextI ? ' next' : '';
-    return `<li class="stop${cls}"><a href="#liste" data-ev="${s.e.id}" aria-label="${esc(s.e.t)}: ${esc(fDate(s.d))}${s.est ? ' (tahmini)' : ''}, görevlerin yüzde ${p}'i tamam"><span class="ring" style="--p:${p}"><i>${p}%</i></span><b>${esc(s.e.s)}</b><small class="${s.est ? 'est' : ''}">${esc(fDateS(s.d))}</small></a></li>`;
-  }).join('');
-  let pos;
-  if (t0 < stops[0].d) pos = 4;
-  else if (t0 > stops[4].d) pos = 96;
-  else {
-    let i = 0; while (i < 4 && !(t0 >= stops[i].d && t0 < stops[i + 1].d)) i++;
-    if (i >= 4) pos = 90;
-    else { const span = stops[i + 1].d - stops[i].d; pos = 10 + 20 * (i + (span > 0 ? (t0 - stops[i].d) / span : 0)); }
-  }
-  html += `<li class="today" style="left:${pos.toFixed(1)}%" aria-hidden="true">Bugün</li>`;
-  $('#route').innerHTML = html;
-  const note = $('#heroNote');
-  const estN = Object.keys(E.est).length;
-  if (E.sample) { note.innerHTML = 'Tarihler örnek: düğün tarihini girince tüm görevlerin son tarihleri ona göre hesaplanır. <button type="button" class="linkbtn" data-go="ayarlar">Tarihleri girin</button>'; note.hidden = false; }
-  else if (estN) { note.textContent = '≈ işaretli tarihler düğün tarihine göre tahmin edildi; Ayarlar\'dan değiştirebilirsiniz.'; note.hidden = false; }
-  else note.hidden = true;
-}
-
-/* ----- Özet kutuları ----- */
-function renderStats(M) {
-  const act = M.list.filter(i => !i.skip);
-  const dn = act.filter(i => i.done).length;
-  const late = act.filter(i => i.late).length;
-  const week = act.filter(i => !i.done && i.dl >= 0 && i.dl <= 7).length;
-  const T = totals(M);
+  const act = M.list.filter(i => !i.skip), dn = act.filter(i => i.done).length;
   const pct = act.length ? Math.round(dn / act.length * 100) : 0;
-  const tg = S.settings.target;
-  $('#stats').innerHTML = `
-    <div class="stat"><span>Tamamlanan</span><b>${dn} / ${act.length}</b><div class="ribbon" role="img" aria-label="Yüzde ${pct}"><i style="width:${pct}%"></i></div></div>
-    <div class="stat"><span>Zamanı geçen</span><b class="${late ? 'late' : ''}">${late}</b><small>Önümüzdeki 7 gün: ${week} görev</small></div>
-    <div class="stat"><span>Tahmini bütçe · ${LV[S.settings.level]}</span><b>${shortTL(T.total)}</b><small>${tg ? `Hedef ${shortTL(tg)} (%${Math.round(T.total / tg * 100)})` : `${T.nA} kalemde anlaşma var`}</small></div>
-    <div class="stat"><span>Ödenen</span><b>${shortTL(T.paid)}</b><small>Anlaşmalardan kalan: ${shortTL(T.remain)}</small></div>`;
+  if (E.sample && !App.ui.introSkip) {
+    if (box.querySelector('.intro') && box.contains(document.activeElement)) return;
+    box.innerHTML = `<div class="card intro">
+      <h2>Hoş geldiniz</h2>
+      <p class="hint">Önce düğün tarihinizi girin; listedeki ${act.length} görevin her biri bu tarihe göre zamanlanır.</p>
+      <label>Düğün tarihi<input type="date" id="i-dugun"></label>
+      <div class="two"><label>Gelin<input id="i-gelin" value="${esc(st.gelin)}" autocomplete="off" placeholder="Ad"></label><label>Damat<input id="i-damat" value="${esc(st.damat)}" autocomplete="off" placeholder="Ad"></label></div>
+      <button type="button" class="linkbtn" data-act="introskip">Tarih henüz belli değil, şimdilik geç</button>
+    </div>`;
+    return;
+  }
+  const late = act.filter(i => i.late).length, asap = act.filter(i => i.asap).length;
+  const week = E.sample ? 0 : act.filter(i => !i.done && i.dl >= 0 && i.dl <= 7).length;
+  const names = st.gelin || st.damat ? `${st.gelin || 'Gelin'} & ${st.damat || 'Damat'}` : '';
+  const dd = diffD(E.d.dugun, t0);
+  let cd;
+  if (E.sample) cd = '<p class="cd small">Düğün tarihi henüz belli değil</p><button type="button" class="setdate" data-go="ayarlar">Tarihi gir</button>';
+  else if (dd > 0) cd = `<p class="cd"><b>${NF.format(dd)}</b> gün kaldı</p><p class="cdate">${esc(fDateW(E.d.dugun))}</p>`;
+  else if (dd === 0) cd = '<p class="cd"><b>Bugün</b> düğün günü!</p>';
+  else cd = `<p class="cd">Evliliğinizin <b>${NF.format(-dd + 1)}.</b> günü</p>`;
+  const stops = D.events.map(e => ({ e, d: E.d[e.id], est: !!E.est[e.id] })).sort((a, b) => a.d - b.d || a.e.i - b.e.i);
+  const nextI = E.sample ? -1 : stops.findIndex(x => x.d >= t0);
+  const evs = stops.map((x, i) => `<li class="${!E.sample && x.d < t0 ? 'past' : i === nextI ? 'next' : ''}"><button type="button" data-ev="${x.e.id}" aria-label="${esc(x.e.t)}${E.sample ? '' : ': ' + esc(fDate(x.d)) + (x.est ? ' (tahmini)' : '')} görevlerini göster"><b>${esc(x.e.s)}</b><small>${E.sample ? '–' : (x.est ? '≈' : '') + esc(fDM(x.d))}</small></button></li>`).join('');
+  const al = [];
+  if (late) al.push(`<button type="button" class="alert late" data-act="showlate">${late} görevin zamanı geçti</button>`);
+  if (asap && !E.sample) al.push(`<button type="button" class="alert" data-act="showasap">${asap} görev bir an önce yapılmalı</button>`);
+  if (week) al.push(`<button type="button" class="alert" data-act="showweek">Bu hafta ${week} görev var</button>`);
+  box.innerHTML = `<div class="sum">
+    ${names ? `<p class="names">${esc(names)}</p>` : ''}${cd}
+    <div class="prog"><span>${dn} / ${act.length} görev tamamlandı</span><b>%${pct}</b></div>
+    <div class="ribbon" role="img" aria-label="Yüzde ${pct}"><i style="width:${pct}%"></i></div>
+    <ol class="evrow">${evs}</ol>
+    ${al.length ? `<div class="alerts">${al.join('')}</div>` : ''}
+  </div>`;
 }
 
 /* ----- Yapılacaklar ----- */
@@ -624,7 +623,7 @@ function isFolded(key) {
   if (key.startsWith('c:')) return key !== 'c:plan';
   return key === 't:h' || key === 't:y' || key === 't:done';
 }
-const bucket = it => it.done || it.skip ? 'done' : it.late ? 'late' : it.dl <= 7 ? 'w' : it.dl <= 30 ? 'm' : it.dl <= 90 ? 'q' : it.dl <= 180 ? 'h' : 'y';
+const bucket = it => it.done || it.skip ? 'done' : it.late ? 'late' : it.asap ? 'now' : it.dl <= 7 ? 'w' : it.dl <= 30 ? 'm' : it.dl <= 90 ? 'q' : it.dl <= 180 ? 'h' : 'y';
 
 function filtered(M) {
   const u = App.ui, q = lower($('#q').value.trim());
@@ -644,11 +643,24 @@ function filtered(M) {
   }).sort((a, b) => a.due - b.due || a.ord - b.ord || a.t.localeCompare(b.t, 'tr'));
 }
 
+const FST = [['all', 'Tümü'], ['todo', 'Yapılacaklar'], ['late', 'Zamanı geçenler'], ['done', 'Tamamlananlar'], ['money', 'Tutarı girilmemiş'], ['opt', 'Opsiyoneller'], ['skip', 'Gerek yok dediklerim']];
+const FSTL = Object.fromEntries(FST);
+function activeFilters() {
+  const u = App.ui, a = [];
+  if (u.fst !== 'all') a.push(['fst', FSTL[u.fst]]);
+  if (u.fside !== 'all') a.push(['fside', SIDE[u.fside]]);
+  if (u.fcat !== 'all') a.push(['fcat', CAT[u.fcat].t]);
+  return a;
+}
 function renderList(M) {
   const u = App.ui;
-  $('#fcat').value = u.fcat; $('#fst').value = u.fst;
-  segSet('#fside', u.fside); segSet('#fgrp', u.fgrp);
+  segSet('#fgrp', u.fgrp);
   const q = $('#q').value.trim();
+  const af = activeFilters(), auto = !!(q || af.length);
+  const sig = [q, u.fst, u.fside, u.fcat, u.fgrp].join('|');
+  if (sig !== App.fsig) { App.fsig = sig; App.fx.clear(); }
+  $('#fcount').textContent = af.length; $('#fcount').hidden = !af.length;
+  $('#fchips').innerHTML = af.map(([k, t]) => `<button type="button" class="fchip" data-act="unf" data-k="${k}" aria-label="Filtreyi kaldır: ${esc(t)}">${esc(t)}<span aria-hidden="true">×</span></button>`).join('') + (af.length > 1 ? '<button type="button" class="linkbtn" data-act="clearf">Hepsini kaldır</button>' : '');
   const list = filtered(M);
   const groups = [];
   if (u.fgrp === 'cat') {
@@ -662,31 +674,29 @@ function renderList(M) {
   const timeMode = u.fgrp === 'time';
   const html = groups.map(g => {
     App.groupIds[g.key] = g.list.map(i => i.id);
-    const folded = !q && isFolded(g.key);
+    const folded = auto ? App.fx.has(g.key) : isFolded(g.key);
     return `<section class="grp${folded ? ' folded' : ''}" data-g="${esc(g.key)}" data-t="${esc(g.title)}">
       <button type="button" class="gh" aria-expanded="${!folded}">${groupHead(g.title, g.list)}</button>
       ${folded ? '' : `<ul class="list">${g.list.map(it => rowHTML(it, timeMode)).join('')}</ul>`}
       ${g.c && !folded ? `<button type="button" class="gadd" data-act="addto" data-c="${g.c}">+ ${esc(CAT[g.c].t)} bölümüne kalem ekle</button>` : ''}
     </section>`;
   }).join('');
-  $('#list').innerHTML = html || `<div class="empty"><p>Bu filtreye uyan görev yok.</p><button type="button" class="btn ghost small" data-act="clearf">Filtreleri temizle</button></div>`;
-  const late = list.filter(i => i.late).length;
-  $('#listInfo').innerHTML = `${list.length} görev${late ? ` · <b class="lt">${late} tanesinin zamanı geçti</b>` : ''}`;
-  const allF = groups.length && groups.every(g => isFolded(g.key));
-  $('[data-act=foldall]').textContent = allF ? 'Tümünü aç' : 'Tümünü daralt';
+  $('#list').innerHTML = html || `<div class="empty"><p>Bu aramaya ya da filtreye uyan görev yok.</p><button type="button" class="btn ghost small" data-act="clearf">Filtreleri temizle</button></div>`;
+  $('#listInfo').textContent = `${NF.format(list.length)} görev`;
 }
 function groupHead(title, list) {
   const act = list.filter(i => !i.skip);
   const dn = act.filter(i => i.done).length, lt = act.filter(i => i.late).length;
   const sum = list.reduce((s, i) => s + (counts(i) ? planOf(i) : 0), 0);
   const pct = act.length ? Math.round(dn / act.length * 100) : 0;
-  return `<span class="gt">${esc(title)}</span><span class="ge">${sum ? '~' + shortTL(sum) : ''}</span><span class="gm"><span>${dn}/${act.length} tamam${lt ? ` · <span class="lt">${lt} gecikmiş</span>` : ''}</span><span class="ribbon"><i style="width:${pct}%"></i></span></span>`;
+  return `<span class="gt">${esc(title)}</span><span class="ge">${sum ? '~' + shortTL(sum) : ''}</span><span class="gm"><span>${dn}/${act.length} tamam${lt ? ` · <span class="lt">${lt} gecikti</span>` : ''}</span><span class="ribbon"><i style="width:${pct}%"></i></span></span>`;
 }
 function whenLabel(it) {
   if (it.done) return '';
   if (it.skip) return 'Gerek yok';
   const d = it.dl;
-  if (d < 0) return it.late ? `${esc(fDateS(it.due))} · ${-d} gün geçti` : 'Şimdi';
+  if (it.asap) return 'Bir an önce';
+  if (d < 0) return `${esc(fDateS(it.due))} · ${-d} gün geçti`;
   if (d === 0) return 'Bugün';
   if (d === 1) return 'Yarın';
   if (d <= 30) return `${esc(fDateS(it.due))} · ${d} gün`;
@@ -699,16 +709,15 @@ function sumHTML(it, showCat) {
   else if (it.p > 0) am = `<b>${tl(it.p)}</b><small>ödendi</small>`;
   else if (mx > 0) am = `${rangeTL(mn, mx)}<small>tahmini</small>`;
   const meta = [`<span class="tag ${it.side}">${SIDE_S[it.side]}</span>`];
-  if (it.o) meta.push('<span class="tag opt">Opsiyonel</span>');
-  if (it.cu) meta.push('<span class="tag opt">Sizin kaleminiz</span>');
-  if (showCat) meta.push(`<span>${esc(CAT[it.c].t)}</span>`);
   const w = whenLabel(it); if (w) meta.push(`<span class="when">${w}</span>`);
-  if (it.n) meta.push('<span class="tag note">Not var</span>');
+  if (showCat) meta.push(`<span>${esc(CAT[it.c].t)}</span>`);
+  if (it.o) meta.push('<span>opsiyonel</span>');
+  if (it.n) meta.push('<span>· not var</span>');
   return `<span class="tt">${esc(it.t)}</span><span class="am">${am}</span><span class="mt">${meta.join('')}</span>`;
 }
 function rowHTML(it, showCat) {
   const open = App.open.has(it.id), id = esc(it.id);
-  return `<li class="it${it.done ? ' done' : ''}${it.skip ? ' skip' : ''}${it.late ? ' late' : ''}${open ? ' open' : ''}" id="it-${id}" data-id="${id}">
+  return `<li class="it${it.done ? ' done' : ''}${it.skip ? ' skip' : ''}${it.late ? ' late' : ''}${it.asap ? ' asap' : ''}${open ? ' open' : ''}" id="it-${id}" data-id="${id}">
     <div class="row"><button type="button" class="ck" data-act="toggle" aria-pressed="${it.done}" aria-label="Tamamlandı: ${esc(it.t)}"><span>${CHECK}</span></button><button type="button" class="ib" data-act="open" aria-expanded="${open}">${sumHTML(it, showCat)}</button></div>
     ${open ? detailHTML(it) : ''}</li>`;
 }
@@ -725,14 +734,14 @@ function detailHTML(it) {
     ${calc ? `<p class="calc">${calc}</p>` : ''}
     ${it.cu ? `<label>Başlık<input id="f-${id}-t" data-f="t" value="${esc(it.t)}" maxlength="120" autocomplete="off"></label>` : ''}
     <div class="two">
-      <label>Anlaşılan tutar (₺)<input id="f-${id}-a" data-f="a" inputmode="numeric" autocomplete="off" value="${it.a ? NF.format(it.a) : ''}" placeholder="${mx > 0 ? 'örn. ' + NF.format(est(it)) : 'Varsa'}"></label>
-      <label>Ödenen (₺)<input id="f-${id}-p" data-f="p" inputmode="numeric" autocomplete="off" value="${it.p ? NF.format(it.p) : ''}" placeholder="0"></label>
+      <label>Anlaştığınız tutar (₺)<input id="f-${id}-a" data-f="a" inputmode="numeric" autocomplete="off" value="${it.a ? NF.format(it.a) : ''}" placeholder="${mx > 0 ? 'örn. ' + NF.format(est(it)) : 'Varsa'}"></label>
+      <label>Ödediğiniz (₺)<input id="f-${id}-p" data-f="p" inputmode="numeric" autocomplete="off" value="${it.p ? NF.format(it.p) : ''}" placeholder="0"></label>
       <label>Son tarih${it.dd ? ' (elle)' : ''}<input id="f-${id}-dd" data-f="dd" type="date" value="${ymd(it.due)}"></label>
       ${it.cu ? `<label>Tahmini tutar (₺)<input id="f-${id}-mx" data-f="mx" inputmode="numeric" autocomplete="off" value="${it.mx ? NF.format(it.mx) : ''}"></label>` : ''}
     </div>
-    <label>Not: firma, telefon, kapora, model…<textarea id="f-${id}-n" data-f="n" rows="2" maxlength="2000">${esc(it.n)}</textarea></label>
+    <label>Not (firma, telefon, kapora…)<textarea id="f-${id}-n" data-f="n" rows="2" maxlength="2000">${esc(it.n)}</textarea></label>
+    <div class="side">Kim karşılıyor<div class="seg" role="group" aria-label="Kim karşılıyor" data-side-of="${id}">${sides}</div></div>
     <div class="acts">
-      <span class="side-l">Kim karşılıyor</span><div class="seg" role="group" aria-label="Taraf" data-side-of="${id}">${sides}</div>
       <button type="button" class="btn ghost small" data-act="skip">${it.skip ? 'Listeye geri al' : 'Bize gerekmiyor'}</button>
       ${it.dd ? '<button type="button" class="btn ghost small" data-act="resetdd">Tarihi otomatiğe al</button>' : ''}
       ${it.cu ? '<button type="button" class="btn ghost small" data-act="delitem">Kalemi sil</button>' : ''}
@@ -758,24 +767,24 @@ function patchItem(id, patch, how = {}) {
 function softItem(id) {
   const M = model(), it = M.map[id], li = document.getElementById('it-' + id);
   if (li && it) {
-    li.classList.toggle('done', it.done); li.classList.toggle('skip', it.skip); li.classList.toggle('late', it.late);
+    li.classList.toggle('done', it.done); li.classList.toggle('skip', it.skip); li.classList.toggle('late', it.late); li.classList.toggle('asap', it.asap);
     li.querySelector('.ib').innerHTML = sumHTML(it, App.ui.fgrp === 'time');
     const calc = li.querySelector('.calc');
     if (calc && it.cu) { const [mn, mx] = rng(it); calc.textContent = mx > 0 ? `Piyasa aralığı ${rangeTL(mn, mx)}` : ''; }
     updGroupHead(li, M);
   }
-  renderHero(M); renderStats(M);
+  renderSummary(M);
 }
 function rerow(id, focusSel) {
   const li = document.getElementById('it-' + id);
   if (!li) return renderAll();
   const M = model(), it = M.map[id];
-  if (!it) { const g = li.closest('.grp'); li.remove(); if (g) updGroupHead(g, M); renderHero(M); renderStats(M); return; }
+  if (!it) { const g = li.closest('.grp'); li.remove(); if (g) updGroupHead(g, M); renderSummary(M); return; }
   const tmp = document.createElement('ul');
   tmp.innerHTML = rowHTML(it, App.ui.fgrp === 'time');
   const nl = tmp.firstElementChild;
   li.replaceWith(nl);
-  updGroupHead(nl, M); renderHero(M); renderStats(M);
+  updGroupHead(nl, M); renderSummary(M);
   if (focusSel) { const f = nl.querySelector(focusSel); if (f) f.focus(); }
 }
 function updGroupHead(el, M) {
@@ -788,39 +797,36 @@ function updGroupHead(el, M) {
 /* ----- Bütçe ----- */
 function renderBudget(M) {
   const st = S.settings;
-  segSet('#blevel', st.level);
   setVal('#s-gdugun', NF.format(st.guests.dugun)); setVal('#s-gnisan', NF.format(st.guests.nisan)); setVal('#s-gkina', NF.format(st.guests.kina));
   setVal('#s-gold', NF.format(st.gold)); setVal('#s-target', st.target ? NF.format(st.target) : '');
   $('#s-opt').checked = st.opt;
-  $('#goldHint').textContent = `Altın kalemleri (takı setleri, bilezik, çeyrek, avuç altını) gram ${tl(st.gold)} üzerinden 22 ayar ve işçilikle hesaplanır. ${D.priceDate} itibarıyla gram altın ~6.211 ₺ idi; güncel fiyatı girin.`;
+  $('#goldHint').textContent = `${D.priceDate} itibarıyla gram altın ~6.211 ₺ idi; güncel fiyatı girin. Ekonomik seviye piyasa fiyatlarının alt ucunu, Lüks üst ucunu alır.`;
   const T = totals(M), TL = { e: totals(M, 'e').total, o: totals(M, 'o').total, l: totals(M, 'l').total };
-  $('#bLevels').innerHTML = ['e', 'o', 'l'].map(l => `<div class="${l === st.level ? 'on' : ''}"><span>${LV[l]}</span><b>${shortTL(TL[l])}</b></div>`).join('');
-  $('#bLead').innerHTML = `${LV[st.level]} seviyede tahmini toplam <b>${tl(T.total)}</b>. Ekonomik piyasa aralığının alt ucunu, Lüks üst ucunu alır. Anlaşılan tutar girdiğiniz ${T.nA} kalemde tahmin yerine o tutar kullanılır${st.opt ? '' : '; opsiyonel kalemler hariç'}.`;
 
-  let h = '';
+  let h = `<div class="card bsum">
+    <span class="lbl">Tahmini toplam masraf</span>
+    <b class="big">${tl(T.total)}</b>
+    <div class="seg wide lv" id="blevel" role="group" aria-label="Bütçe seviyesi">${['e', 'o', 'l'].map(l => `<button type="button" data-v="${l}" aria-pressed="${l === st.level}">${LV[l]}<small>${shortTL(TL[l])}</small></button>`).join('')}</div>
+    <div class="trio"><div><span>Anlaşılan</span><b>${shortTL(T.agreed)}</b></div><div><span>Ödenen</span><b>${shortTL(T.paid)}</b></div><div><span>Kalan ödeme</span><b>${shortTL(T.remain)}</b></div></div>`;
   if (st.target > 0) {
     const p = T.total / st.target * 100;
-    h += `<div class="target"><h3>Hedef bütçe</h3><p>Hedef ${tl(st.target)} · tahmin ${tl(T.total)} · ${p > 100 ? `<b class="lt">${shortTL(T.total - st.target)} aşıyor</b>` : `${shortTL(st.target - T.total)} pay kalıyor`}</p><div class="ribbon${p > 100 ? ' over' : ''}" role="img" aria-label="Hedefin yüzde ${Math.round(p)}'i"><i style="width:${Math.min(100, p).toFixed(1)}%"></i></div></div>`;
+    h += `<div class="target"><p>Hedefiniz ${tl(st.target)} · ${p > 100 ? `<b class="lt">${shortTL(T.total - st.target)} aşıyor</b>` : `${shortTL(st.target - T.total)} pay kalıyor`}</p><div class="ribbon${p > 100 ? ' over' : ''}" role="img" aria-label="Hedefin yüzde ${Math.round(p)}'i"><i style="width:${Math.min(100, p).toFixed(1)}%"></i></div></div>`;
   }
-  const tot = T.total || 1;
-  h += '<h3>Kim ne kadar karşılıyor</h3><div class="sides">' + ['k', 'e', 'o'].map(s => `<div class="sidec ${s}"><h4>${SIDE[s]}</h4><b>${shortTL(T.side[s])}</b><p>%${Math.round(T.side[s] / tot * 100)} · ödenen ${shortTL(T.sideP[s])}</p></div>`).join('') + '</div>';
-  h += `<div class="stackbar" role="img" aria-label="Kız tarafı yüzde ${Math.round(T.side.k / tot * 100)}, erkek tarafı yüzde ${Math.round(T.side.e / tot * 100)}, ortak yüzde ${Math.round(T.side.o / tot * 100)}">${['k', 'e', 'o'].map(s => `<i style="width:${(T.side[s] / tot * 100).toFixed(2)}%;background:var(--${s})"></i>`).join('')}</div>`;
-  h += '<p class="hint">Taraflar geleneksel dağılıma göre atanmıştır; her kalemin tarafını Yapılacaklar listesinde değiştirebilirsiniz.</p>';
+  h += `<p class="hint">${NF.format(st.guests.dugun)} kişilik düğün, ${NF.format(st.guests.nisan)} kişilik nişan, ${NF.format(st.guests.kina)} kişilik kına ve gram altın ${tl(st.gold)} ile hesaplandı${st.opt ? ' (opsiyoneller dahil)' : ''}. <button type="button" class="linkbtn" data-act="bset">Değiştir</button></p></div>`;
 
-  const cats = D.cats.map(c => ({ c, v: (T.cat[c.id] || {}).v || 0, p: (T.cat[c.id] || {}).p || 0, a: (T.cat[c.id] || {}).a || 0 })).filter(x => x.v > 0 || x.p > 0);
+  const tot = T.total || 1;
+  h += `<h3>Kim ne kadar karşılıyor</h3><div class="card bblock">
+    <div class="stackbar" role="img" aria-label="Kız tarafı yüzde ${Math.round(T.side.k / tot * 100)}, erkek tarafı yüzde ${Math.round(T.side.e / tot * 100)}, ortak yüzde ${Math.round(T.side.o / tot * 100)}">${['k', 'e', 'o'].map(x => `<i style="width:${(T.side[x] / tot * 100).toFixed(2)}%;background:var(--${x})"></i>`).join('')}</div>
+    <ul class="legend2">${['k', 'e', 'o'].map(x => `<li><i class="dot ${x}"></i><span>${SIDE[x]}${T.sideP[x] ? ` <small class="hint">· ödenen ${shortTL(T.sideP[x])}</small>` : ''}</span><b>${shortTL(T.side[x])}</b><small>%${Math.round(T.side[x] / tot * 100)}</small></li>`).join('')}</ul>
+    <p class="hint" style="margin:0">Geleneksel dağılıma göre. Bir kalemin tarafını görevin içinden değiştirebilirsiniz.</p></div>`;
+
+  const cats = D.cats.map(c => ({ c, v: (T.cat[c.id] || {}).v || 0, p: (T.cat[c.id] || {}).p || 0 })).filter(x => x.v > 0 || x.p > 0).sort((a, b) => b.v - a.v);
   const mxv = Math.max(1, ...cats.map(x => x.v));
-  h += '<h3>Bölümlere göre</h3><div class="legend"><span><i style="background:color-mix(in srgb, var(--red) 30%, transparent)"></i>Plan / tahmin</span><span><i style="background:var(--red)"></i>Ödenen</span></div><div class="bars">';
-  h += [...cats].sort((a, b) => b.v - a.v).map(x => `<div class="bar"><span class="bl">${esc(x.c.t)}</span><span class="bt"><i style="width:${(x.v / mxv * 100).toFixed(1)}%"></i><u style="width:${(Math.min(x.p, x.v) / mxv * 100).toFixed(1)}%"></u></span><span class="bv">${shortTL(x.v)}</span></div>`).join('');
-  h += '</div>';
+  h += '<h3>Nereye gidiyor</h3><ul class="card clist">' + cats.map(x => `<li><button type="button" data-cat="${x.c.id}" aria-label="${esc(x.c.t)}: ${tl(x.v)}. Görevleri göster"><span class="cn">${esc(x.c.t)}</span><b>${shortTL(x.v)}</b><span class="cb"><i style="width:${(x.v / mxv * 100).toFixed(1)}%"></i><u style="width:${(Math.min(x.p, x.v) / mxv * 100).toFixed(1)}%"></u></span>${x.p ? `<small>Ödenen ${shortTL(x.p)}</small>` : ''}</button></li>`).join('') + '</ul>';
 
   const pay = M.list.filter(i => !i.skip && i.a > 0 && i.p < i.a).sort((a, b) => a.due - b.due);
-  h += '<h3>Kalan ödemeler</h3>';
-  h += pay.length ? '<ul class="pay">' + pay.map(i => `<li><a href="#liste" data-item="${esc(i.id)}">${esc(i.t)}</a><b>${tl(i.a - i.p)}</b><small>${esc(CAT[i.c].t)} · son tarih ${esc(fDateS(i.due))}${i.late ? ' · <span class="lt">gecikti</span>' : ''} · anlaşılan ${tl(i.a)}, ödenen ${tl(i.p)}</small></li>`).join('') + '</ul>'
-    : '<p class="hint">Bir kaleme anlaşılan tutar girdiğinizde kalan ödemeler burada son tarih sırasıyla listelenir.</p>';
-
-  h += `<h3>Tablo</h3><div class="scroll"><table class="stack"><thead><tr><th>Bölüm</th><th class="n">Plan</th><th class="n">Anlaşılan</th><th class="n">Ödenen</th><th class="n">Kalan</th></tr></thead><tbody>`;
-  h += cats.map(x => `<tr><td data-l="Bölüm">${esc(x.c.t)}</td><td class="n" data-l="Plan">${tl(x.v)}</td><td class="n" data-l="Anlaşılan">${x.a ? tl(x.a) : '–'}</td><td class="n" data-l="Ödenen">${x.p ? tl(x.p) : '–'}</td><td class="n" data-l="Kalan">${tl(Math.max(0, x.v - x.p))}</td></tr>`).join('');
-  h += `</tbody><tfoot><tr><td data-l="">Toplam</td><td class="n" data-l="Plan">${tl(T.total)}</td><td class="n" data-l="Anlaşılan">${tl(T.agreed)}</td><td class="n" data-l="Ödenen">${tl(T.paid)}</td><td class="n" data-l="Kalan">${tl(Math.max(0, T.total - T.paid))}</td></tr></tfoot></table></div>`;
+  if (pay.length) h += '<h3>Kalan ödemeler</h3><ul class="card pay">' + pay.map(i => `<li><a href="#liste" data-item="${esc(i.id)}">${esc(i.t)}</a><b>${tl(i.a - i.p)}</b><small>Son tarih ${esc(fDateS(i.due))}${i.late ? ' · <span class="lt">gecikti</span>' : ''} · anlaşılan ${tl(i.a)}, ödenen ${tl(i.p)}</small></li>`).join('') + '</ul>';
+  else h += '<p class="hint">Bir göreve anlaştığınız tutarı girdiğinizde kalan ödemeler burada tarih sırasıyla listelenir.</p>';
   $('#budget').innerHTML = h;
 }
 
@@ -837,15 +843,12 @@ function guestSums() {
 function renderGuests() { segSet('#gside', App.ui.gside); renderGuestSum(); renderGuestList(); }
 function renderGuestSum() {
   const G = Object.keys(S.guests);
-  const sum = guestSums();
-  let s = '';
-  if (!G.length) s = '<p class="hint">Henüz davetli eklenmedi. Aşağıdan aile aile ekleyin; Bütçe\'deki kişi sayılarını bu listeden güncelleyebilirsiniz.</p>';
-  else {
-    s = '<div class="sumgrid">' + GEV.map(e => { const x = sum[e]; return `<div class="sumc"><h4>${esc(EV[e].t)}</h4><b>${NF.format(x.inv)}</b><p>kişi · ${x.hh} hane · kız ${x.k}, erkek ${x.e}, ortak ${x.o}</p><p>${x.yes} geliyor · ${x.no} gelmiyor</p></div>`; }).join('') + '</div>';
-    const st = S.settings.guests;
-    const diff = ['nisan', 'kina', 'dugun'].some(e => sum[e].inv && sum[e].inv !== st[e]);
-    s += `<div class="btnrow" style="margin-bottom:14px">${diff ? '<button type="button" class="btn ghost small" data-act="syncguests">Bütçedeki kişi sayılarını bu listeden al</button>' : ''}<button type="button" class="btn ghost small" data-act="exportguests">Listeyi indir (CSV)</button></div>`;
-  }
+  $('#gtools').hidden = !G.length;
+  if (!G.length) { $('#gSum').innerHTML = '<div class="empty"><p><b>Henüz davetli yok.</b></p><p>Aile aile ekleyin; kimin hangi etkinliğe çağrıldığını ve gelip gelmeyeceğini burada tutun.</p></div>'; return; }
+  const sum = guestSums(), st = S.settings.guests;
+  let s = '<div class="minis">' + ['dugun', 'nisan', 'kina', 'isteme'].map(e => { const x = sum[e]; return `<div class="mini"><span>${esc(EV[e].s)}</span><b>${NF.format(x.inv)}</b><small>${x.inv ? (x.yes ? `kişi · ${x.yes} geliyor` : 'kişi davetli') : 'davetli yok'}</small></div>`; }).join('') + '</div>';
+  const diff = ['nisan', 'kina', 'dugun'].some(e => sum[e].inv && sum[e].inv !== st[e]);
+  s += `<div class="subacts">${diff ? '<button type="button" class="linkbtn" data-act="syncguests">Bütçedeki kişi sayılarını bu listeye eşitle</button>' : ''}<button type="button" class="linkbtn" data-act="exportguests">Listeyi indir (Excel)</button></div>`;
   $('#gSum').innerHTML = s;
 }
 function renderGuestList() {
@@ -853,13 +856,10 @@ function renderGuestList() {
   const q = lower($('#gq').value.trim()), side = App.ui.gside;
   const list = G.filter(g => (side === 'all' || g.s === side) && (!q || lower(g.ad + ' ' + g.gr + ' ' + g.tel).includes(q))).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
   $('#gList').innerHTML = list.length ? '<ul class="cards">' + list.map(g => {
-    const id = esc(g.id), tel = g.tel.replace(/[^\d+]/g, '');
+    const id = esc(g.id), evs = GEV.filter(e => g.ev[e]).map(e => EV[e].s).join(', ');
     return `<li class="gcard" data-gid="${id}">
-      <div><div class="gn">${esc(g.ad)}</div><div class="gmeta"><span class="tag ${g.s}">${SIDE_S[g.s]}</span>${g.gr ? `<span>${esc(g.gr)}</span>` : ''}${tel ? `<a href="tel:${esc(tel)}">${esc(g.tel)}</a>` : ''}</div></div>
-      <button type="button" class="x" data-act="gdel" aria-label="Sil: ${esc(g.ad)}">×</button>
-      <div class="gctl"><label class="gnl">Kişi<input class="gnum" id="gn-${id}" data-gf="n" inputmode="numeric" value="${g.n}" aria-label="Kişi sayısı: ${esc(g.ad)}"></label>
-        ${GEV.map(e => `<button type="button" class="chip" data-act="gev" data-e="${e}" aria-pressed="${!!g.ev[e]}">${esc(EV[e].s)}</button>`).join('')}
-        <select id="gr-${id}" data-gf="r" aria-label="Katılım: ${esc(g.ad)}">${Object.entries(RSVP).map(([k, t]) => `<option value="${k}"${g.r === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <button type="button" class="gmain" data-act="gedit" aria-label="Düzenle: ${esc(g.ad)}"><span class="gn">${esc(g.ad)}</span><span class="gmeta"><span class="tag ${g.s}">${SIDE_S[g.s]}</span><span>${g.n} kişi</span>${evs ? `<span>· ${esc(evs)}</span>` : '<span class="lt">· etkinlik seçilmedi</span>'}</span></button>
+      <select id="gr-${id}" data-gf="r" class="${g.r}" aria-label="Katılım: ${esc(g.ad)}">${Object.entries(RSVP).map(([k, t]) => `<option value="${k}"${g.r === k ? ' selected' : ''}>${k ? t : 'Cevap yok'}</option>`).join('')}</select>
     </li>`;
   }).join('') + '</ul>' : (G.length ? '<div class="empty">Aramaya uyan davetli yok.</div>' : '');
 }
@@ -877,17 +877,17 @@ const fmtQ = g => TUR[g.tur].f ? `${NF2.format(g.q)} ${TUR[g.tur].u} ${lower(TUR
 function renderGifts() {
   const L = Object.entries(S.gifts).map(([id, g]) => Object.assign({ id }, g));
   let s = '';
-  if (!L.length) s = '<p class="hint">Henüz kayıt yok. Takılar takıldıkça veya sonradan sayarken buraya ekleyin.</p>';
+  if (!L.length) s = '<div class="empty"><p><b>Henüz kayıt yok.</b></p><p>Takılar takıldıkça ya da sonradan sayarken ekleyin. Altınların değeri, Bütçe ayarlarındaki gram fiyatıyla hesaplanır.</p></div>';
   else {
     const tot = L.reduce((x, g) => x + giftVal(g), 0);
     const side = { k: 0, e: 0, o: 0 }; L.forEach(g => side[g.s] += giftVal(g));
     const cnt = {}; L.forEach(g => cnt[g.tur] = (cnt[g.tur] || 0) + g.q);
-    const goldTxt = Object.keys(TUR).filter(k => TUR[k].f && cnt[k]).map(k => `${NF2.format(cnt[k])} ${TUR[k].u} ${lower(TUR[k].t)}`).join(' · ');
+    const goldTxt = Object.keys(TUR).filter(k => TUR[k].f && cnt[k]).map(k => `${NF2.format(cnt[k])} ${TUR[k].u} ${lower(TUR[k].t)}`).join(', ');
     const cash = (cnt.tl || 0) + (cnt.doviz || 0);
-    s = `<div class="sumgrid"><div class="sumc"><h4>Toplam tahmini değer</h4><b>${shortTL(tot)}</b><p>${L.length} kayıt · gram ${tl(S.settings.gold)} üzerinden</p></div>
-      <div class="sumc"><h4>Taraflara göre</h4><p>Kız tarafı ${shortTL(side.k)}<br>Erkek tarafı ${shortTL(side.e)}<br>Ortak / dost ${shortTL(side.o)}</p></div>
-      <div class="sumc"><h4>Neler takıldı</h4><p>${goldTxt || 'Altın yok'}${cash ? `<br>Para ve döviz: ${tl(cash)}` : ''}</p></div></div>
-      <div class="btnrow" style="margin-bottom:14px"><button type="button" class="btn ghost small" data-act="exportgifts">Listeyi indir (CSV)</button></div>`;
+    s = `<div class="card tsum"><span class="hint">Toplam tahmini değer · ${L.length} kayıt</span><b class="big">${tl(tot)}</b>
+      <p>${goldTxt || 'Altın yok'}${cash ? ` · para ve döviz ${tl(cash)}` : ''}</p>
+      <p>Kız tarafı ${shortTL(side.k)} · Erkek tarafı ${shortTL(side.e)} · Ortak ${shortTL(side.o)}</p></div>
+      <div class="subacts"><button type="button" class="linkbtn" data-act="exportgifts">Listeyi indir (Excel)</button></div>`;
   }
   $('#tSum').innerHTML = s;
   $('#tList').innerHTML = GEV.map(e => {
@@ -895,8 +895,8 @@ function renderGifts() {
     if (!g.length) return '';
     const sub = g.reduce((x, y) => x + giftVal(y), 0);
     return `<h3 class="tgh">${esc(EV[e].t)} <span>${shortTL(sub)}</span></h3><ul class="cards">` + g.map(x => `<li class="gcard tcard" data-tid="${esc(x.id)}">
-      <div><div class="gn">${esc(x.kim)}</div><div class="gmeta"><span class="tag ${x.s}">${SIDE_S[x.s]}</span><span>${esc(fmtQ(x))}</span>${x.not ? `<span>${esc(x.not)}</span>` : ''}</div></div>
-      <span class="tval">${tl(giftVal(x))}</span>
+      <div><span class="gn">${esc(x.kim)}</span><span class="gmeta"><span class="tag ${x.s}">${SIDE_S[x.s]}</span><span>${esc(fmtQ(x))}</span>${x.not ? `<span>· ${esc(x.not)}</span>` : ''}</span></div>
+      <span class="tval">${shortTL(giftVal(x))}</span>
       <button type="button" class="x" data-act="tdel" aria-label="Sil: ${esc(x.kim)}">×</button></li>`).join('') + '</ul>';
   }).join('');
 }
@@ -910,12 +910,10 @@ function renderSettings(M) {
     const inp = $('#d-' + k), lab = inp.parentElement;
     let s = lab.querySelector('.dest');
     if (!s) { s = document.createElement('small'); s.className = 'dest'; lab.appendChild(s); }
-    s.textContent = st.dates[k] ? fDateW(pd(st.dates[k])) : (M.E.est[k] ? `Boş · tahmini ${fDate(M.E.d[k])}` : '');
+    s.textContent = st.dates[k] ? fDateW(pd(st.dates[k])) : (M.E.est[k] ? (M.E.sample ? 'Düğün tarihine göre hesaplanacak' : `Girilmedi · tahmini ${fDate(M.E.d[k])}`) : '');
   }
   $('#s-remember').checked = Keep.on();
   $('#s-remember').disabled = !Keep.ok;
-  $('#secInfo').innerHTML = 'Defteriniz bu tarayıcıda <b>şifrenizle şifrelenmiş</b> (AES-256) olarak saklanıyor; şifre olmadan okunamaz. Şifre hiçbir yere gönderilmez ve kaybolursa kurtarılamaz. Ekrandan ayrılıp 15 dakika sonra dönerseniz defter kendiliğinden kilitlenir (cihazda açık kalsın seçili değilse).';
-  $('#storeInfo').innerHTML = 'Kayıt bu cihazdaki tarayıcıdadır; sunucuya hiçbir şey gönderilmez. Başka cihaza geçmek için yedeği indirip orada "Yedekten yükle" ile açın. Yedek dosyası şifrelidir (aynı şifreyle açılır); CSV dışa aktarımı <b>şifresizdir</b>.';
 }
 function setVal(sel, v) { const el = $(sel); if (el && document.activeElement !== el && el.value !== String(v)) el.value = v; }
 function segSet(sel, v) { $$(sel + ' button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); }
@@ -942,7 +940,7 @@ function dialog({ title, body = '', ok = 'Tamam', cancel = 'Vazgeç', danger = f
     const x = f.querySelector('[data-x]'); if (x) x.addEventListener('click', () => end(null));
     d.addEventListener('close', () => end(null), { once: true });
     d.showModal();
-    const first = f.querySelector('input:not([type=checkbox]):not([readonly]), select, textarea:not([readonly])');
+    const first = f.querySelector('input:not([type=checkbox]):not([type=radio]):not([readonly]), textarea:not([readonly])');
     if (first) first.focus();
   });
 }
@@ -995,6 +993,81 @@ function addItemDlg(cat) {
   });
 }
 
+function filterDlg() {
+  const u = App.ui;
+  const radios = (name, opts, cur) => `<div class="chips">${opts.map(([v, t]) => `<label class="chip"><input type="radio" name="${name}" value="${v}"${v === cur ? ' checked' : ''}>${esc(t)}</label>`).join('')}</div>`;
+  const p = dialog({
+    title: 'Filtrele', ok: 'Göster',
+    body: `<fieldset class="fset"><legend>Durum</legend>${radios('st', FST, u.fst)}</fieldset>
+      <fieldset class="fset"><legend>Kim karşılıyor</legend>${radios('side', [['all', 'Hepsi'], ['k', 'Kız tarafı'], ['e', 'Erkek tarafı'], ['o', 'Ortak']], u.fside)}</fieldset>
+      <label>Bölüm<select name="cat"><option value="all">Tüm bölümler</option>${D.cats.map(c => `<option value="${c.id}"${c.id === u.fcat ? ' selected' : ''}>${esc(c.t)}</option>`).join('')}</select></label>
+      <button type="button" class="linkbtn" data-fclear style="justify-self:start">Filtreleri temizle</button>`,
+    onOk: f => ({ st: f.st.value || 'all', side: f.side.value || 'all', cat: f.cat.value })
+  });
+  const f = $('#dlg form'), c = f && f.querySelector('[data-fclear]');
+  if (c) c.addEventListener('click', () => { f.querySelector('input[name=st][value=all]').checked = true; f.querySelector('input[name=side][value=all]').checked = true; f.cat.value = 'all'; });
+  p.then(r => {
+    if (!r) return;
+    Object.assign(App.ui, { fst: r.st, fside: r.side, fcat: r.cat }); saveUI();
+    renderList(model()); toListTop();
+  });
+}
+
+const GR = ['Aile', 'Akraba', 'Arkadaş', 'İş', 'Komşu', 'Diğer'];
+const opts = (o, cur) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
+function guestDlg(id) {
+  const g = id ? S.guests[id] : null;
+  const v = g || { ad: '', n: 2, s: App.ui.lastS, gr: 'Aile', tel: '', ev: { nisan: 1, dugun: 1 }, r: '' };
+  const grs = GR.includes(v.gr) || !v.gr ? GR : [v.gr, ...GR];
+  return dialog({
+    title: g ? 'Davetliyi düzenle' : 'Davetli ekle', ok: g ? 'Kaydet' : 'Ekle',
+    body: `<label>Ad soyad / aile<input name="ad" required maxlength="80" autocomplete="off" value="${esc(v.ad)}" placeholder="Örn. Yılmaz ailesi"></label>
+      <div class="fgrid">
+        <label>Kaç kişi<input name="n" inputmode="numeric" autocomplete="off" value="${v.n}"></label>
+        <label>Taraf<select name="s">${opts({ k: 'Kız tarafı', e: 'Erkek tarafı', o: 'Ortak' }, v.s)}</select></label>
+        <label>Grup<select name="gr">${grs.map(x => `<option${x === v.gr ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        <label>Telefon<input name="tel" inputmode="tel" autocomplete="off" value="${esc(v.tel)}" placeholder="İsteğe bağlı"></label>
+      </div>
+      <fieldset class="fset"><legend>Hangi etkinliklere çağrıldı</legend><div class="chips">${GEV.map(e => `<label class="chip"><input type="checkbox" name="ev-${e}"${v.ev[e] ? ' checked' : ''}>${esc(EV[e].s)}</label>`).join('')}</div></fieldset>
+      <label>Katılım<select name="r">${opts(RSVP, v.r)}</select></label>
+      ${g ? `<button type="button" class="linkbtn danger" data-act="gdel" data-gid="${esc(id)}">Bu davetliyi sil</button>` : ''}`,
+    onOk: (f, err) => {
+      const ad = f.ad.value.trim();
+      if (!ad) { err('Bir ad yazın.'); f.ad.focus(); return false; }
+      const ev = {}; GEV.forEach(e => { if (f['ev-' + e].checked) ev[e] = 1; });
+      const gid = id || uid('g');
+      S.guests[gid] = normGuest({ ad, n: Math.round(money(f.n.value)) || 1, s: f.s.value, gr: f.gr.value, tel: f.tel.value.trim(), ev, r: f.r.value, ts: g ? g.ts : Date.now() });
+      App.ui.lastS = f.s.value; saveUI();
+      putSoon('guests', gid, 0);
+      return gid;
+    }
+  }).then(gid => { if (!gid) return; renderGuests(); toast(id ? 'Kaydedildi' : `${S.guests[gid].ad} eklendi`); });
+}
+function giftDlg() {
+  const u = App.ui;
+  return dialog({
+    title: 'Takı ekle', ok: 'Ekle',
+    body: `<label>Kim taktı<input name="kim" required maxlength="80" autocomplete="off" placeholder="Örn. Hatice teyze"></label>
+      <div class="fgrid">
+        <label>Ne taktı<select name="tur" id="t-tur">${Object.entries(TUR).map(([k, t]) => `<option value="${k}">${esc(t.t)}</option>`).join('')}</select></label>
+        <label id="t-qwrap">Adet<input name="q" id="t-q" inputmode="decimal" autocomplete="off" value="1"></label>
+        <label>Taraf<select name="s">${opts({ k: 'Kız tarafı', e: 'Erkek tarafı', o: 'Ortak / dost' }, u.lastTS)}</select></label>
+        <label>Hangi etkinlikte<select name="et">${GEV.map(e => `<option value="${e}"${e === u.lastEt ? ' selected' : ''}>${esc(EV[e].s)}</option>`).join('')}</select></label>
+      </div>
+      <label>Not<input name="not" maxlength="200" autocomplete="off" placeholder="İsteğe bağlı"></label>`,
+    onOk: (f, err) => {
+      const kim = f.kim.value.trim(), tur = f.tur.value, q = TUR[tur].f ? numDec(f.q.value) : money(f.q.value);
+      if (!kim) { err('Kimin taktığını yazın.'); f.kim.focus(); return false; }
+      if (!(q > 0)) { err('Miktarı girin.'); f.q.focus(); return false; }
+      const id = uid('t');
+      S.gifts[id] = normGift({ kim, s: f.s.value, et: f.et.value, tur, q, not: f.not.value.trim(), ts: Date.now() });
+      Object.assign(App.ui, { lastEt: f.et.value, lastTS: f.s.value }); saveUI();
+      putSoon('gifts', id, 0);
+      return id;
+    }
+  }).then(id => { if (!id) return; renderGifts(); toast('Takı kaydedildi'); });
+}
+
 function chpwDlg() {
   return dialog({
     title: 'Şifreyi değiştir', ok: 'Değiştir',
@@ -1008,7 +1081,7 @@ function chpwDlg() {
       if (f.pw.value !== f.pw2.value) { err('Yeni şifreler birbirini tutmuyor.'); return false; }
       if (!(await Crypt.unwrap(Crypt.lock, f.cur.value))) { err('Şu anki şifre yanlış.'); return false; }
       const lock = await Crypt.wrap(f.pw.value, Crypt.raw);
-      lock.chk = Crypt.lock.chk; lock.at = Date.now();
+      lock.chk = Crypt.lock.chk; lock.at = Crypt.lock.at || Date.now();
       try { await Store.saveLock(lock); } catch (e) { err('Kaydedilemedi; bağlantınızı kontrol edin.'); return false; }
       toast('Şifre değiştirildi');
       return true;
@@ -1039,7 +1112,7 @@ function itemsCSV() {
   const sorted = [...M.list].sort((a, b) => CAT[a.c].i - CAT[b.c].i || a.due - b.due);
   for (const it of sorted) {
     const [mn, mx] = rng(it);
-    rows.push([CAT[it.c].t, it.t, SIDE[it.side], ymd(it.due), it.done ? 'Tamamlandı' : it.skip ? 'Gerek yok' : it.late ? 'Gecikti' : 'Yapılacak', it.o ? 'Evet' : '', Math.round(mn), Math.round(mx), counts(it) ? Math.round(planOf(it)) : 0, it.a ? Math.round(it.a) : '', it.p ? Math.round(it.p) : '', it.n]);
+    rows.push([CAT[it.c].t, it.t, SIDE[it.side], ymd(it.due), it.done ? 'Tamamlandı' : it.skip ? 'Gerek yok' : it.late ? 'Gecikti' : it.asap ? 'Bir an önce' : 'Yapılacak', it.o ? 'Evet' : '', Math.round(mn), Math.round(mx), counts(it) ? Math.round(planOf(it)) : 0, it.a ? Math.round(it.a) : '', it.p ? Math.round(it.p) : '', it.n]);
   }
   return csv(rows);
 }
@@ -1124,7 +1197,6 @@ function bindApp() {
     if (segB) {
       const seg = segB.parentElement, v = segB.dataset.v;
       if (seg.dataset.sideOf) { const li = seg.closest('.it'); patchItem(li.dataset.id, { s: v }, { row: true, ms: 300, focus: `.seg button[data-v="${v}"]` }); return; }
-      if (seg.id === 'fside') { App.ui.fside = v; saveUI(); renderList(model()); return; }
       if (seg.id === 'fgrp') { App.ui.fgrp = v; saveUI(); renderList(model()); return; }
       if (seg.id === 'gside') { App.ui.gside = v; saveUI(); renderGuests(); return; }
       if (seg.id === 'blevel') { S.settings.level = v; saveSettings(300); renderAll(); return; }
@@ -1132,7 +1204,8 @@ function bindApp() {
     const gh = t.closest('.gh');
     if (gh) {
       const g = gh.closest('.grp'), key = g.dataset.g;
-      App.ui.folded[key] = !isFolded(key); saveUI();
+      if ($('#q').value.trim() || activeFilters().length) { if (App.fx.has(key)) App.fx.delete(key); else App.fx.add(key); }
+      else { App.ui.folded[key] = !isFolded(key); saveUI(); }
       renderList(model());
       const ng = $(`.grp[data-g="${CSS.escape(key)}"] .gh`); if (ng) ng.focus({ preventScroll: true });
       return;
@@ -1145,7 +1218,14 @@ function bindApp() {
       const c = EV_CAT[evB.dataset.ev];
       Object.assign(App.ui, { fcat: c, fst: 'all', fside: 'all', fgrp: 'cat' }); App.ui.folded['c:' + c] = false; saveUI();
       $('#q').value = '';
-      go('liste');
+      App.toList = true; go('liste');
+      return;
+    }
+    const catB = t.closest('[data-cat]');
+    if (catB) {
+      Object.assign(App.ui, { fcat: catB.dataset.cat, fst: 'all', fside: 'all', fgrp: 'cat' }); saveUI();
+      $('#q').value = '';
+      App.toList = true; go('liste');
       return;
     }
     const itB = t.closest('[data-item]');
@@ -1172,12 +1252,17 @@ function bindApp() {
           toast('Kalem silindi', () => { S.items[id] = rec; putSoon('items', id, 0); renderAll(); });
         }
         break;
-      case 'foldall': {
-        const keys = $$('#list .grp').map(g => g.dataset.g);
-        const allF = keys.every(isFolded);
-        keys.forEach(k => { App.ui.folded[k] = !allF; }); saveUI(); renderList(model()); break;
-      }
       case 'clearf': Object.assign(App.ui, { fcat: 'all', fst: 'all', fside: 'all' }); $('#q').value = ''; saveUI(); renderList(model()); break;
+      case 'unf': App.ui[ab.dataset.k] = 'all'; saveUI(); renderList(model()); { const n = $('#fchips .fchip') || $('[data-act=filters]'); n.focus(); } break;
+      case 'filters': filterDlg(); break;
+      case 'showlate': Object.assign(App.ui, { fst: 'late', fside: 'all', fcat: 'all' }); $('#q').value = ''; saveUI(); renderList(model()); toListTop(); break;
+      case 'showasap': Object.assign(App.ui, { fst: 'all', fside: 'all', fcat: 'all', fgrp: 'time' }); App.ui.folded['t:now'] = false; $('#q').value = ''; saveUI(); renderList(model()); toListTop(); break;
+      case 'showweek': Object.assign(App.ui, { fst: 'all', fside: 'all', fcat: 'all', fgrp: 'time' }); App.ui.folded['t:w'] = false; App.ui.folded['t:late'] = false; $('#q').value = ''; saveUI(); renderList(model()); toListTop(); break;
+      case 'introskip': App.ui.introSkip = true; saveUI(); renderSummary(model()); break;
+      case 'bset': { const d = $('#bset'); d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' }); const i = $('#s-gdugun'); if (i) i.focus({ preventScroll: true }); break; }
+      case 'addguest': guestDlg(); break;
+      case 'gedit': guestDlg(ab.closest('.gcard').dataset.gid); break;
+      case 'addgift': giftDlg(); break;
       case 'additem': addItemDlg(); break;
       case 'addto': addItemDlg(ab.dataset.c); break;
       case 'locknow': lockNow({ msg: 'Defter kilitlendi.' }); break;
@@ -1198,15 +1283,9 @@ function bindApp() {
         ['nisan', 'kina', 'dugun'].forEach(e => { if (sum[e].inv) g[e] = sum[e].inv; });
         saveSettings(200); renderAll(); toast('Bütçedeki kişi sayıları güncellendi'); break;
       }
-      case 'gev': {
-        const c = ab.closest('.gcard'), gid = c.dataset.gid, g = S.guests[gid]; if (!g) break;
-        const e2 = ab.dataset.e;
-        patchGuest(gid, { ev: { [e2]: g.ev[e2] ? 0 : 1 } });
-        const nb = $(`.gcard[data-gid="${CSS.escape(gid)}"] [data-e="${e2}"]`); if (nb) nb.focus();
-        break;
-      }
       case 'gdel': {
-        const gid = ab.closest('.gcard').dataset.gid, rec = S.guests[gid]; if (!rec) break;
+        const gid = ab.dataset.gid || (ab.closest('.gcard') || {}).dataset.gid, rec = S.guests[gid]; if (!rec) break;
+        const d = $('#dlg'); if (d.open) d.close();
         delete S.guests[gid]; putSoon('guests', gid, 0); renderGuests();
         toast(`${rec.ad} silindi`, () => { S.guests[gid] = rec; putSoon('guests', gid, 0); renderGuests(); });
         break;
@@ -1235,12 +1314,8 @@ function bindApp() {
       else if (f === 't') patchItem(id, { t: el.value.slice(0, 120) || 'Yeni kalem' }, { soft: true, ms: 900 });
       return;
     }
-    if (el.dataset.gf === 'n') {
-      const gid = el.closest('.gcard').dataset.gid, g = S.guests[gid];
-      if (g) { S.guests[gid] = Object.assign({}, g, { n: Math.max(1, Math.min(999, Math.round(money(el.value)) || 1)) }); putSoon('guests', gid, 800); renderGuestSum(); }
-      return;
-    }
     const st = S.settings;
+    if (el.id === 'i-gelin' || el.id === 'i-damat') { st[el.id.slice(2)] = el.value.slice(0, 40); saveSettings(); return; }
     switch (el.id) {
       case 's-gelin': st.gelin = el.value.slice(0, 40); break;
       case 's-damat': st.damat = el.value.slice(0, 40); break;
@@ -1258,11 +1333,10 @@ function bindApp() {
   document.addEventListener('change', e => {
     if (!App.started) return;
     const el = e.target;
-    if (el.id === 'fcat') { App.ui.fcat = el.value; if (el.value !== 'all') App.ui.folded['c:' + el.value] = false; saveUI(); renderList(model()); return; }
-    if (el.id === 'fst') { App.ui.fst = el.value; saveUI(); renderList(model()); return; }
+    if (el.id === 'i-dugun') { if (isYmd(el.value) && pd(el.value).getFullYear() >= 2000) { S.settings.dates.dugun = el.value; S.settings.dset = ymd(today0()); saveSettings(300); document.activeElement.blur(); renderAll(); toast('Düğün tarihi kaydedildi; görevler buna göre zamanlandı'); } return; }
     if (el.dataset.f === 'dd') { const li = el.closest('.it'); if (li) patchItem(li.dataset.id, { dd: isYmd(el.value) ? el.value : '' }, { soft: true, ms: 300 }); return; }
     if (el.dataset.gf === 'r') { const gid = el.closest('.gcard').dataset.gid; if (S.guests[gid]) { S.guests[gid] = Object.assign({}, S.guests[gid], { r: el.value }); putSoon('guests', gid, 300); renderGuests(); const n = document.getElementById(el.id); if (n) n.focus(); } return; }
-    if (el.id && el.id.startsWith('d-')) { const k = el.id.slice(2); if (k in S.settings.dates) { S.settings.dates[k] = isYmd(el.value) ? el.value : ''; saveSettings(300); renderAll(); } return; }
+    if (el.id && el.id.startsWith('d-')) { const k = el.id.slice(2); if (k in S.settings.dates) { S.settings.dates[k] = isYmd(el.value) ? el.value : ''; S.settings.dset = ymd(today0()); saveSettings(300); renderAll(); } return; }
     if (el.id === 's-opt') { S.settings.opt = el.checked; saveSettings(300); renderAll(); return; }
     if (el.id === 's-remember') { if (el.checked) { Keep.set(Crypt.raw); toast('Bu cihazda açık kalacak'); } else { Keep.clear(); toast('Her açılışta şifre sorulacak'); } return; }
     if (el.id === 't-tur') { syncTur(); return; }
@@ -1279,31 +1353,6 @@ function bindApp() {
     const el = e.target;
     if (el.matches && el.matches('.dt input[data-f=a], .dt input[data-f=p], .dt input[data-f=mx]')) { const n = money(el.value); el.value = n ? NF.format(n) : ''; }
     if (el.matches && el.matches('#v-butce input.dat')) setTimeout(() => { if (App.view === 'butce') renderBudget(model()); }, 0);
-  });
-
-  $('#gForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const ad = $('#g-ad').value.trim();
-    if (!ad) { $('#g-ad').focus(); return; }
-    const id = uid('g'), ev = {};
-    GEV.forEach(k => { if ($('#g-ev-' + k).checked) ev[k] = 1; });
-    S.guests[id] = normGuest({ ad, n: Math.round(money($('#g-n').value)) || 1, s: $('#g-s').value, gr: $('#g-gr').value, tel: $('#g-tel').value.trim(), ev, r: '', ts: Date.now() });
-    putSoon('guests', id, 0);
-    $('#g-ad').value = ''; $('#g-tel').value = ''; $('#g-n').value = '2';
-    renderGuests(); $('#g-ad').focus();
-    toast(`${ad} eklendi`);
-  });
-  $('#tForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const kim = $('#t-kim').value.trim(), q = TUR[$('#t-tur').value].f ? numDec($('#t-q').value) : money($('#t-q').value);
-    if (!kim) { $('#t-kim').focus(); return; }
-    if (!(q > 0)) { $('#t-q').focus(); toast('Miktarı girin'); return; }
-    const id = uid('t');
-    S.gifts[id] = normGift({ kim, s: $('#t-s').value, et: $('#t-et').value, tur: $('#t-tur').value, q, not: $('#t-not').value.trim(), ts: Date.now() });
-    putSoon('gifts', id, 0);
-    $('#t-kim').value = ''; $('#t-not').value = ''; $('#t-q').value = TUR[$('#t-tur').value].f ? '1' : '';
-    renderGifts(); $('#t-kim').focus();
-    toast('Takı kaydedildi');
   });
 
   /* kilit: 15 dk arka planda kalınca (cihazda açık kalsın kapalıysa) */
@@ -1333,9 +1382,6 @@ function syncTur() {
 }
 
 function initStatic() {
-  $('#fcat').innerHTML = '<option value="all">Tüm bölümler</option>' + D.cats.map(c => `<option value="${c.id}">${esc(c.t)}</option>`).join('');
-  $('#t-tur').innerHTML = Object.entries(TUR).map(([k, t]) => `<option value="${k}">${esc(t.t)}</option>`).join('');
-  syncTur();
   $$('table.stack').forEach(tb => {
     const ths = $$('thead th', tb).map(th => th.textContent);
     $$('tbody tr', tb).forEach(tr => $$('td', tr).forEach((td, i) => { if (!td.dataset.l) td.dataset.l = ths[i] || ''; }));

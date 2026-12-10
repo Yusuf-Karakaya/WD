@@ -71,7 +71,7 @@ Veriler **kurtarılamaz**. Tek seçenek "Şifremi unuttum → Her şeyi sil" ile
 
 Veriler açtığınız tarayıcının deposunda, şifreli olarak durur; hiçbir sunucuya gönderilmez. Başka cihaza geçmek için:
 
-1. Ayarlar'dan yedeği indirin.
+1. "Daha" sekmesinden yedeği indirin.
 2. Diğer cihazda "Yedekten yükle" ile açın (aynı şifreyle).
 
 ## Çalıştırma

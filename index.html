@@ -21,31 +21,20 @@
 </head>
 <body>
 
-<header class="hero">
-  <div class="hero-in">
-    <div class="hero-top">
-      <div class="hero-title">
-        <h1>Düğün Defteri</h1>
-        <p class="couple" id="couple">İsteme'den balayına eksiksiz plan</p>
-      </div>
-      <div class="count" id="count" aria-live="polite"></div>
-    </div>
-    <div class="route-wrap scroll" id="routeWrap"><ol class="route" id="route"></ol></div>
-    <p class="hero-note" id="heroNote" hidden></p>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#liste">Düğün Defteri</a>
+    <button type="button" class="lockbtn" data-act="locknow" aria-label="Defteri kilitle"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" fill="currentColor"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Kilitle</span></button>
   </div>
 </header>
 
-<section class="stats" id="stats" aria-label="Özet"></section>
-
-<nav class="tabs" id="tabs" aria-label="Bölümler">
-  <div class="tabs-in scroll">
-    <a href="#liste" data-v="liste">Yapılacaklar</a>
-    <a href="#butce" data-v="butce">Bütçe</a>
-    <a href="#davetli" data-v="davetli">Davetliler</a>
-    <a href="#taki" data-v="taki">Takı defteri</a>
-    <a href="#rehber" data-v="rehber">Rehber</a>
-    <a href="#ayarlar" data-v="ayarlar">Ayarlar</a>
-    <button type="button" class="lockbtn" data-act="locknow" aria-label="Defteri kilitle"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" fill="currentColor"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" fill="none" stroke="currentColor" stroke-width="2"/></svg>Kilitle</button>
+<nav class="nav" id="tabs" aria-label="Bölümler">
+  <div class="nav-in">
+    <a href="#liste" data-v="liste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.6 1.6L8 4.8M3.5 12l1.6 1.6L8 10.8M3.5 18l1.6 1.6L8 16.8"/></svg><span>Görevler</span></a>
+    <a href="#butce" data-v="butce"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18"/><path d="M15.5 15h2.5"/></svg><span>Bütçe</span></a>
+    <a href="#davetli" data-v="davetli"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.6 6-5.6s6 2.3 6 5.6"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 13.9c2.6.3 4.5 2.4 4.5 5.1"/></svg><span>Davetliler</span></a>
+    <a href="#taki" data-v="taki"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14.5" r="6"/><path d="M9.4 3.5h5.2L16.2 6 12 8.8 7.8 6z"/></svg><span>Takılar</span></a>
+    <a href="#ayarlar" data-v="ayarlar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span>Daha</span></a>
   </div>
 </nav>
 
@@ -53,44 +42,22 @@
 
 <main id="main">
 
-  <!-- YAPILACAKLAR -->
+  <!-- GÖREVLER -->
   <section class="view" id="v-liste">
-    <div class="filters">
-      <label class="search"><span class="sr">Ara</span>
-        <input type="search" id="q" placeholder="Ara: gelinlik, nikah, buzdolabı…" autocomplete="off">
+    <div id="summary"></div>
+    <div class="toolbar" id="ltools">
+      <label class="search"><span class="sr">Görev ara</span>
+        <input type="search" id="q" placeholder="Görev ara…" autocomplete="off">
       </label>
-      <div class="frow">
-        <label class="sel"><span class="sr">Bölüm</span><select id="fcat"></select></label>
-        <label class="sel"><span class="sr">Durum</span>
-          <select id="fst">
-            <option value="all">Tüm durumlar</option>
-            <option value="todo">Yapılacaklar</option>
-            <option value="late">Zamanı geçenler</option>
-            <option value="money">Tutarı girilmemiş</option>
-            <option value="done">Tamamlananlar</option>
-            <option value="skip">Gerek yok dediklerim</option>
-            <option value="opt">Opsiyoneller</option>
-          </select>
-        </label>
-      </div>
-      <div class="frow">
-        <div class="seg" id="fside" role="group" aria-label="Taraf">
-          <button type="button" data-v="all">Hepsi</button>
-          <button type="button" data-v="k">Kız</button>
-          <button type="button" data-v="e">Erkek</button>
-          <button type="button" data-v="o">Ortak</button>
-        </div>
-        <div class="seg" id="fgrp" role="group" aria-label="Gruplama">
-          <button type="button" data-v="cat">Bölüme göre</button>
-          <button type="button" data-v="time">Zamana göre</button>
-        </div>
-      </div>
+      <button type="button" class="btn ghost" data-act="filters" aria-haspopup="dialog">Filtre<span class="badge" id="fcount" hidden></span></button>
+      <button type="button" class="btn" data-act="additem" aria-label="Görev ekle">+ Ekle</button>
     </div>
+    <div class="fchips" id="fchips"></div>
     <div class="listbar">
       <p id="listInfo"></p>
-      <div class="listbtns">
-        <button type="button" class="btn ghost" data-act="foldall">Tümünü daralt</button>
-        <button type="button" class="btn" data-act="additem">+ Kalem ekle</button>
+      <div class="seg mini" id="fgrp" role="group" aria-label="Sıralama">
+        <button type="button" data-v="cat">Bölüme göre</button>
+        <button type="button" data-v="time">Tarihe göre</button>
       </div>
     </div>
     <div id="list"></div>
@@ -98,19 +65,11 @@
 
   <!-- BÜTÇE -->
   <section class="view" id="v-butce" hidden>
-    <div class="bhead">
-      <div>
-        <h2 id="bTitle">Bütçe</h2>
-        <p class="lead" id="bLead"></p>
-      </div>
-      <div class="levels" id="bLevels"></div>
-    </div>
-    <div class="panel bset">
-      <div class="seg wide" id="blevel" role="group" aria-label="Bütçe seviyesi">
-        <button type="button" data-v="e">Ekonomik</button>
-        <button type="button" data-v="o">Orta</button>
-        <button type="button" data-v="l">Lüks</button>
-      </div>
+    <h2 class="vt">Bütçe</h2>
+    <div id="budget"></div>
+    <details class="panel" id="bset">
+      <summary>Hesaplama ayarları</summary>
+      <p class="hint">Yemek, davetiye gibi kalemler kişi sayısıyla, altın kalemleri gram fiyatıyla hesaplanır.</p>
       <div class="fgrid">
         <label>Düğün davetlisi<input id="s-gdugun" class="dat" inputmode="numeric" autocomplete="off"></label>
         <label>Nişan davetlisi<input id="s-gnisan" class="dat" inputmode="numeric" autocomplete="off"></label>
@@ -118,35 +77,16 @@
         <label>Gram altın (₺)<input id="s-gold" class="dat" inputmode="numeric" autocomplete="off"></label>
         <label>Hedef bütçe (₺)<input id="s-target" class="dat" inputmode="numeric" autocomplete="off" placeholder="İsteğe bağlı"></label>
       </div>
-      <label class="check"><input type="checkbox" id="s-opt"> Opsiyonel kalemleri tahmine dahil et</label>
+      <label class="check"><input type="checkbox" id="s-opt"> Opsiyonel kalemleri de hesaba kat</label>
       <p class="hint" id="goldHint"></p>
-    </div>
-    <div id="budget"></div>
+    </details>
   </section>
 
   <!-- DAVETLİLER -->
   <section class="view" id="v-davetli" hidden>
-    <h2>Davetliler</h2>
-    <p class="lead" id="gLead">Kişileri ekleyin, hangi etkinliğe çağrıldıklarını ve katılım durumlarını tutun.</p>
+    <div class="vhead"><h2 class="vt">Davetliler</h2><button type="button" class="btn" data-act="addguest">+ Davetli ekle</button></div>
     <div id="gSum"></div>
-    <form class="panel addform" id="gForm" autocomplete="off">
-      <h3>Davetli ekle</h3>
-      <div class="fgrid">
-        <label class="span2">Ad soyad / aile<input id="g-ad" required placeholder="Örn. Yılmaz ailesi"></label>
-        <label>Kişi sayısı<input id="g-n" inputmode="numeric" value="2"></label>
-        <label>Taraf<select id="g-s"><option value="k">Kız tarafı</option><option value="e">Erkek tarafı</option><option value="o">Ortak</option></select></label>
-        <label>Grup<select id="g-gr"><option>Aile</option><option>Akraba</option><option>Arkadaş</option><option>İş</option><option>Komşu</option><option>Diğer</option></select></label>
-        <label>Telefon<input id="g-tel" inputmode="tel" placeholder="İsteğe bağlı"></label>
-      </div>
-      <fieldset class="evs"><legend>Davet edildiği etkinlikler</legend>
-        <label class="check"><input type="checkbox" id="g-ev-isteme"> Söz</label>
-        <label class="check"><input type="checkbox" id="g-ev-nisan" checked> Nişan</label>
-        <label class="check"><input type="checkbox" id="g-ev-kina"> Kına</label>
-        <label class="check"><input type="checkbox" id="g-ev-dugun" checked> Düğün</label>
-      </fieldset>
-      <button class="btn" type="submit">Ekle</button>
-    </form>
-    <div class="gtools">
+    <div class="toolbar" id="gtools">
       <label class="search"><span class="sr">Davetli ara</span><input type="search" id="gq" placeholder="Davetli ara…" autocomplete="off"></label>
       <div class="seg" id="gside" role="group" aria-label="Taraf">
         <button type="button" data-v="all">Hepsi</button>
@@ -158,29 +98,18 @@
     <div id="gList"></div>
   </section>
 
-  <!-- TAKI DEFTERİ -->
+  <!-- TAKILAR -->
   <section class="view" id="v-taki" hidden>
-    <h2>Takı defteri</h2>
-    <p class="lead">Söz, nişan, kına ve düğünde kimin ne taktığını kaydedin. Değer, Bütçe sekmesindeki gram altın fiyatıyla tahmin edilir; ileride karşılık verirken işinize yarar.</p>
+    <div class="vhead"><h2 class="vt">Takılar</h2><button type="button" class="btn" data-act="addgift">+ Takı ekle</button></div>
+    <p class="lead">Söz, nişan, kına ve düğünde kimin ne taktığını yazın; ileride karşılık verirken işinize yarar.</p>
     <div id="tSum"></div>
-    <form class="panel addform" id="tForm" autocomplete="off">
-      <h3>Takı ekle</h3>
-      <div class="fgrid">
-        <label class="span2">Kim taktı<input id="t-kim" required placeholder="Örn. Hatice teyze"></label>
-        <label>Taraf<select id="t-s"><option value="k">Kız tarafı</option><option value="e">Erkek tarafı</option><option value="o">Ortak / dost</option></select></label>
-        <label>Etkinlik<select id="t-et"><option value="isteme">Söz</option><option value="nisan">Nişan</option><option value="kina">Kına</option><option value="dugun" selected>Düğün</option></select></label>
-        <label>Ne taktı<select id="t-tur"></select></label>
-        <label id="t-qwrap">Adet<input id="t-q" inputmode="decimal" value="1"></label>
-        <label class="span2">Not<input id="t-not" placeholder="İsteğe bağlı"></label>
-      </div>
-      <button class="btn" type="submit">Ekle</button>
-    </form>
     <div id="tList"></div>
   </section>
 
   <!-- REHBER -->
   <section class="view prose" id="v-rehber" hidden>
-    <h2>Rehber: 2026'da evlenmek</h2>
+    <a class="back" href="#ayarlar">‹ Geri</a>
+    <h2 class="vt">Rehber: 2026'da evlenmek</h2>
     <p class="lead">Listedeki fiyat aralıkları ve notlar aşağıdaki kaynaklardan derlendi. Fiyatlar 9 Aralık 2026 itibarıyladır; şehir, sezon ve firmaya göre değişir, kesin rakam için yazılı teklif alın.</p>
 
     <h3>Evlenmenin maliyeti</h3>
@@ -261,19 +190,16 @@
     </ul>
   </section>
 
-  <!-- AYARLAR -->
+  <!-- DAHA -->
   <section class="view" id="v-ayarlar" hidden>
-    <h2>Ayarlar</h2>
+    <h2 class="vt">Daha fazla</h2>
+
     <div class="panel">
-      <h3>Çift</h3>
+      <h3>Çift ve tarihler</h3>
       <div class="fgrid">
         <label>Gelin<input id="s-gelin" class="dat" autocomplete="off" placeholder="Ad"></label>
         <label>Damat<input id="s-damat" class="dat" autocomplete="off" placeholder="Ad"></label>
       </div>
-    </div>
-    <div class="panel">
-      <h3>Tarihler</h3>
-      <p class="hint">Boş bıraktığınız tarihler düğün tarihine göre tahmin edilir (nişan ~5 ay, söz nişandan ~1,5 ay önce, kına 1 gün önce, nikah düğün günü). Görevlerin son tarihleri bunlara göre hesaplanır.</p>
       <div class="fgrid">
         <label>Düğün<input type="date" id="d-dugun" class="dat"></label>
         <label>Nikah<input type="date" id="d-nikah" class="dat"></label>
@@ -281,39 +207,43 @@
         <label>Nişan<input type="date" id="d-nisan" class="dat"></label>
         <label>İsteme &amp; söz<input type="date" id="d-isteme" class="dat"></label>
       </div>
+      <p class="hint">Yalnızca düğün tarihini girmeniz yeterli; boş bırakılanlar ona göre tahmin edilir.</p>
     </div>
+
+    <a class="rowlink panel" href="#rehber"><span><b>Rehber</b><small>Evlenmenin maliyeti, kim ne alır, nikah adımları, evlilik kredisi</small></span><i aria-hidden="true">›</i></a>
+
     <div class="panel">
-      <h3>Şifre ve gizlilik</h3>
-      <p id="secInfo"></p>
-      <label class="check"><input type="checkbox" id="s-remember"> Bu cihazda açık kalsın (her açılışta şifre sorulmaz)</label>
+      <h3>Şifre ve güvenlik</h3>
+      <p class="hint">Defteriniz bu cihazda şifrenizle şifreli duruyor. Şifre hiçbir yere gönderilmez; unutulursa veriler kurtarılamaz.</p>
+      <label class="check"><input type="checkbox" id="s-remember"> Bu cihazda açık kalsın (şifre sorulmasın)</label>
       <div class="btnrow">
-        <button type="button" class="btn" data-act="chpw">Şifreyi değiştir</button>
+        <button type="button" class="btn ghost" data-act="chpw">Şifreyi değiştir</button>
         <button type="button" class="btn ghost" data-act="locknow">Şimdi kilitle</button>
       </div>
     </div>
+
     <div class="panel">
-      <h3>Kayıt ve yedek</h3>
-      <p id="storeInfo"></p>
-      <div class="btnrow">
-        <button type="button" class="btn" data-act="exportjson">Yedeği indir (JSON)</button>
-        <button type="button" class="btn ghost" data-act="copyjson">Yedeği kopyala</button>
-        <button type="button" class="btn ghost" data-act="exportcsv">Listeyi indir (Excel/CSV)</button>
-        <label class="btn ghost file">Yedekten yükle<input type="file" id="importFile" accept=".json,application/json"></label>
-        <button type="button" class="btn ghost" data-act="pastejson">Yapıştırarak yükle</button>
-        <button type="button" class="btn ghost" data-act="print" id="printBtn">Yazdır</button>
-      </div>
+      <h3>Yedek</h3>
+      <p class="hint">Başka cihaza geçmek için yedeği indirip diğer cihazda "Yedekten yükle" ile açın (aynı şifreyle).</p>
+      <ul class="menu">
+        <li><button type="button" data-act="exportjson"><b>Yedeği indir</b><small>Şifreli dosya</small></button></li>
+        <li><label class="file"><b>Yedekten yükle</b><small>Daha önce indirdiğiniz dosyayı seçin</small><input type="file" id="importFile" accept=".json,application/json"></label></li>
+        <li><button type="button" data-act="copyjson"><b>Yedeği metin olarak kopyala</b><small>E-postayla kendinize göndermek için</small></button></li>
+        <li><button type="button" data-act="pastejson"><b>Metinden yükle</b><small>Kopyaladığınız yedeği yapıştırın</small></button></li>
+        <li><button type="button" data-act="exportcsv"><b>Listeyi Excel'e aktar</b><small>CSV dosyası, şifresiz</small></button></li>
+        <li><button type="button" data-act="print"><b>Yazdır</b><small>Açık listeyi kağıda dök</small></button></li>
+      </ul>
     </div>
-    <div class="panel danger">
+
+    <div class="panel">
       <h3>Sıfırla</h3>
-      <p class="hint">Tüm işaretleri, tutarları, notları, davetlileri ve takı kayıtlarını siler; şifreniz aynı kalır. Önce yedek almanızı öneririz.</p>
+      <p class="hint">İşaretleri, tutarları, notları, davetlileri ve takıları siler. İsimler, tarihler ve şifre kalır.</p>
       <button type="button" class="btn warn" data-act="reset">Her şeyi sıfırla</button>
     </div>
+
+    <p class="hint foot">Fiyatlar 9 Aralık 2026 itibarıyla haber, ilan ve pazaryeri verilerinden derlenmiş tahmini aralıklardır. Kesin rakam için yazılı teklif alın.</p>
   </section>
 </main>
-
-<footer class="foot">
-  <p>Fiyatlar 9 Aralık 2026 itibarıyla haber, ilan ve pazaryeri verilerinden derlenmiş tahmini aralıklardır. Kesin rakam için yazılı teklif alın.</p>
-</footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <dialog id="dlg"></dialog>
