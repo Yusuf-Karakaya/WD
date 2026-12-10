@@ -69,18 +69,10 @@ Veriler **kurtarılamaz**. Tek seçenek "Şifremi unuttum → Her şeyi sil" ile
 
 ## Nerede saklanır
 
-### Claude artifact olarak açıldığında
-
-- Veriler sayfanın paylaşımlı veritabanında, şifreli olarak durur.
-- Eşinizi sayfaya **Katkıda bulunan (Contributor)** olarak ekleyin ve şifreyi kendisine söyleyin. İkiniz aynı defteri canlı olarak düzenlersiniz.
-- Görüntüleyiciler şifreli verilere de erişemez.
-
-### Bağımsız açıldığında
-
-GitHub Pages ya da yerel sunucuda açıldığında veriler o tarayıcının deposunda, şifreli olarak durur. Başka cihaza geçmek için:
+Veriler açtığınız tarayıcının deposunda, şifreli olarak durur; hiçbir sunucuya gönderilmez. Başka cihaza geçmek için:
 
 1. Ayarlar'dan yedeği indirin.
-2. Diğer cihazda "Yedekten yükle" ile açın.
+2. Diğer cihazda "Yedekten yükle" ile açın (aynı şifreyle).
 
 ## Çalıştırma
 
@@ -91,19 +83,8 @@ python3 -m http.server 8000
 # http://localhost:8000
 ```
 
-### GitHub Pages'te yayınlamak
+### Yayın
 
-1. Settings → Pages → "Deploy from a branch" seçin.
-2. Bu dalı ve kök klasörü (`/`) seçin.
+Uygulama GitHub Pages'te yayında: **https://yusuf-karakaya.github.io/WD/**
 
-Sayfa yayınlandıktan sonra telefonda "Ana ekrana ekle" ile uygulama gibi kullanılabilir ve çevrimdışı da açılır.
-
-## Dosyalar
-
-| Dosya | İçerik |
-|---|---|
-| `index.html` | Sayfa yapısı ve Rehber metni |
-| `styles.css` | Görünüm (açık/koyu tema, telefon uyumu) |
-| `data.js` | Hazır kalemler, fiyat aralıkları, ipuçları |
-| `app.js` | Uygulama mantığı, şifreleme, kayıt |
-| `sw.js`, `manifest.webmanifest`, `icon.svg` | Çevrimdışı çalışma ve ana ekrana ekleme |
+`main` dalına gönderilen her değişiklik birkaç dakika içinde siteye yansır. Telefonda "Ana ekrana ekle" ile uygulama gibi kullanılabilir ve çevrimdışı da açılır.

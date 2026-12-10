@@ -1,7 +1,6 @@
 /* Düğün Defteri — uygulama mantığı.
  * Veriler tarayıcıda AES-GCM (256 bit) ile şifrelenir; anahtar kullanıcının şifresinden PBKDF2 ile türetilir.
- * Claude artifact içinde: paylaşımlı veritabanı (db) — sunucuda yalnızca şifreli metin durur.
- * Bağımsız açıldığında (GitHub Pages, dosya): bu tarayıcının localStorage'ı, yine şifreli.
+ * Kayıt bu tarayıcının localStorage'ındadır; yalnızca şifreli metin saklanır.
  */
 (() => {
 'use strict';
@@ -11,7 +10,6 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lower = s => String(s || '').toLocaleLowerCase('tr');
 
 /* ---------- Sayı ve tarih ---------- */
@@ -272,7 +270,6 @@ const Crypt = {
   async openRaw(lock, raw) {
     try { const key = await this.importRaw(raw); if (await this.unsealWith(key, lock.chk) !== CHK) return false; this.raw = new Uint8Array(raw); this.dek = key; this.lock = lock; return true; } catch (e) { return false; }
   },
-  async verify(lock) { try { return (await this.unseal(lock.chk)) === CHK; } catch (e) { return false; } },
   async seal(v) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = te.encode(JSON.stringify(v));
@@ -295,134 +292,23 @@ const Keep = {
 };
 
 /* ---------- Kayıt ---------- */
-const LOCK = 'plan/lock', SET = 'plan/settings', LKEY = 'dugun-defteri-v1';
+const LKEY = 'dugun-defteri-v1';
 const Store = {
-  mode: null, db: null, lock: null, lockSeen: false, lsOK: Keep.ok, localData: null,
-  want: new Map(), busy: new Set(), failed: new Map(), active: 0, waiters: [], unsubs: [], ready: false,
-
-  path: (col, id) => col === 'settings' ? SET : col + '/' + id,
-  put(col, id, v) {
-    if (this.mode === 'local') return this.saveLocalSoon();
-    if (this.mode !== 'db') return;
-    this.queueWrite(this.path(col, id), v == null ? null : clone(v));
-  },
-  queueWrite(path, v) {
-    this.want.set(path, v);
-    if (!this.busy.has(path)) this.flush(path);
-  },
-  async flush(path) {
-    this.busy.add(path);
-    try {
-      while (this.want.has(path)) {
-        const v = this.want.get(path); this.want.delete(path);
-        await this.doWrite(path, v);
-      }
-    } finally { this.busy.delete(path); }
-  },
-  async slot() { while (this.active >= 4) await new Promise(r => this.waiters.push(r)); this.active++; },
-  release() { this.active--; const w = this.waiters.shift(); if (w) w(); },
-  async doWrite(path, v) {
-    await this.slot();
-    try {
-      for (let tries = 0; ; tries++) {
-        try {
-          const ref = this.db.doc(path);
-          if (v === null) await ref.delete();
-          else await ref.set(path === LOCK ? v : await Crypt.seal(v));
-          if (this.failed.delete(path) && !this.failed.size && App.connKind === 'write') conn('');
-          return true;
-        } catch (e) {
-          const code = (e && e.code) || 'unavailable';
-          if ((code === 'unavailable' || code === 'resource_exhausted') && tries < 2) { await sleep(600 + Math.random() * 900 + tries * 1600); continue; }
-          this.failed.set(path, v); writeFailed(code);
-          return false;
-        }
-      }
-    } finally { this.release(); }
-  },
-  retryFailed() { const f = [...this.failed]; this.failed.clear(); conn(''); for (const [p, v] of f) this.queueWrite(p, v); },
-  async drain(ms = 8000) { const end = Date.now() + ms; while ((this.want.size || this.busy.size) && Date.now() < end) await sleep(80); },
-
-  /* ----- db ----- */
-  initDb(db) {
-    this.mode = 'db'; this.db = db;
-    const timer = setTimeout(() => { if (!this.lockSeen) gate('slow', { msg: 'Sunucuya ulaşılamadı; bağlantı bekleniyor…' }); }, 10000);
-    try {
-      this.unsubLock = db.doc(LOCK).onSnapshot(snap => {
-        if (snap.metadata.fromCache) return;
-        clearTimeout(timer);
-        const l = snap.exists ? snap.data() : null;
-        onLock(validLock(l) ? clone(l) : null);
-      }, err => { clearTimeout(timer); if (!this.lockSeen) gate('error', { code: err && err.code }); else conn('Sunucuyla bağlantı kesildi. Yedeğinizi indirip saklayın.'); });
-    } catch (e) { clearTimeout(timer); gate('error', { code: 'init' }); }
-  },
-  subscribeData() {
-    this.ready = false;
-    return new Promise(resolve => {
-      const db = this.db, parts = { settings: 0, items: 0, guests: 0, gifts: 0 }, seq = {}, cache = new Map();
-      const timer = setTimeout(() => { if (!this.ready && !App.started && App.unlocked) gate('slow', { msg: 'Veriler yükleniyor; bağlantı yavaş…' }); }, 10000);
-      const done = () => { if (!this.ready && Object.values(parts).every(Boolean)) { this.ready = true; clearTimeout(timer); resolve(); } };
-      const dec = async (key, b) => {
-        if (!isB(b)) return undefined;
-        const k = key + '|' + b.iv;
-        if (cache.has(k)) return cache.get(k);
-        try { const v = await Crypt.unseal(b); cache.set(k, v); return v; } catch (e) { return undefined; }
-      };
-      const onErr = err => {
-        clearTimeout(timer);
-        const code = err && err.code;
-        if (!this.ready && !App.started) { gate('error', { code }); return; }
-        if (code === 'revoked') conn('Bu defterle bağlantı kesildi. Değişiklikler kaydedilemiyor; yedeğinizi indirin.');
-        else conn('Canlı bağlantı koptu.', { act: 'reconnect', t: 'Yeniden bağlan' });
-      };
-      try {
-        this.unsubs.push(db.doc(SET).onSnapshot(async snap => {
-          const conf = !snap.metadata.fromCache;
-          if (!conf && !parts.settings) return;
-          const my = seq.settings = (seq.settings || 0) + 1;
-          const v = snap.exists ? await dec('s', snap.data()) : null;
-          if (my !== seq.settings || !App.unlocked) return;
-          if (!isDirty('settings', null)) S.settings = normSettings(v);
-          if (conf) { parts.settings = 1; done(); }
-          if (this.ready) App.remote();
-        }, onErr));
-        for (const col of ['items', 'guests', 'gifts']) {
-          this.unsubs.push(db.collection(col).onSnapshot(async snap => {
-            const conf = !snap.metadata.fromCache;
-            if (!conf && !parts[col]) return;
-            const my = seq[col] = (seq[col] || 0) + 1;
-            const out = {};
-            await Promise.all(snap.docs.map(async d => { const v = await dec(col + '/' + d.id, d.data()); if (v !== undefined) out[d.id] = v; }));
-            if (my !== seq[col] || !App.unlocked) return;
-            const cur = S[col], next = {};
-            for (const [id, v] of Object.entries(out)) { const n = NORM[col](v, id); if (n) next[id] = n; }
-            for (const id of new Set([...Object.keys(cur), ...Object.keys(next)])) if (isDirty(col, id)) { if (cur[id]) next[id] = cur[id]; else delete next[id]; }
-            S[col] = next;
-            if (conf) { parts[col] = 1; done(); }
-            if (this.ready) App.remote();
-          }, onErr));
-        }
-      } catch (e) { onErr({ code: 'init' }); }
-    });
-  },
-  unsubData() { this.unsubs.forEach(u => { try { u(); } catch (e) { /* yok */ } }); this.unsubs = []; this.ready = false; },
-
-  /* ----- yerel ----- */
+  lock: null, lsOK: Keep.ok, localData: null,
+  put() { this.saveLocalSoon(); },
   initLocal() {
-    this.mode = 'local';
     try {
       const raw = localStorage.getItem(LKEY); this.lsOK = true;
       const o = raw ? JSON.parse(raw) : null;
       if (o && validLock(o.lock)) { this.lock = o.lock; this.localData = isB(o.data) ? o.data : null; }
     } catch (e) { this.lsOK = false; }
-    this.lockSeen = true;
     afterLock();
   },
   saveLocalSoon() { clearTimeout(this.lt); this.lt = setTimeout(() => this.saveLocalNow(), 300); },
   saveLocalNow() {
     clearTimeout(this.lt);
     this.lp = (this.lp || Promise.resolve()).then(async () => {
-      if (!Crypt.dek || this.mode !== 'local') return;
+      if (!Crypt.dek) return;
       const data = await Crypt.seal(S);
       this.localData = data;
       if (!this.lsOK) return;
@@ -432,74 +318,46 @@ const Store = {
     return this.lp;
   },
   async saveLock(lock) {
-    if (this.mode === 'db') await this.db.doc(LOCK).set(lock);
     Crypt.lock = lock; this.lock = lock;
-    if (this.mode === 'local') await this.saveLocalNow();
+    await this.saveLocalNow();
   },
-  async wipe(progress) {
-    this.want.clear(); cancelDeb(); Keep.clear();
-    if (this.mode === 'local') { try { localStorage.removeItem(LKEY); } catch (e) { /* yok */ } this.lock = null; this.localData = null; return true; }
-    const paths = [SET];
-    for (const col of ['items', 'guests', 'gifts']) {
-      try { const q = await this.db.collection(col).get(); q.docs.forEach(d => paths.push(col + '/' + d.id)); } catch (e) { /* yok */ }
-    }
-    let n = 0, ok = true;
-    await Promise.all(paths.map(async p => { if (!(await this.doWrite(p, null))) ok = false; progress && progress(++n, paths.length); }));
-    if (!(await this.doWrite(LOCK, null))) ok = false;
-    if (ok) { this.lock = null; conn(''); }
-    return ok;
+  wipe() {
+    cancelDeb(); clearTimeout(this.lt); Keep.clear();
+    try { localStorage.removeItem(LKEY); } catch (e) { /* yok */ }
+    this.lock = null; this.localData = null;
+    return true;
   }
 };
 
-/* yazma beklemeleri (yazarken uzaktan gelen eski değer ezmesin) */
+/* yazma beklemeleri (hızlı yazarken her tuşta şifrelemesin) */
 const deb = new Map();
 const dkey = (col, id) => col === 'settings' ? 'settings' : col + '/' + id;
 function putSoon(col, id, ms = 600) {
   const k = dkey(col, id);
   clearTimeout(deb.get(k) && deb.get(k).t);
-  const fire = () => { deb.delete(k); Store.put(col, id, col === 'settings' ? S.settings : (S[col][id] || null)); };
+  const fire = () => { deb.delete(k); Store.put(); };
   if (ms <= 0) { deb.delete(k); fire(); return; }
   deb.set(k, { t: setTimeout(fire, ms), fire });
 }
 function flushDeb() { for (const [k, v] of [...deb]) { clearTimeout(v.t); deb.delete(k); v.fire(); } }
 function cancelDeb() { for (const v of deb.values()) clearTimeout(v.t); deb.clear(); }
-function isDirty(col, id) { const k = dkey(col, id), p = Store.path(col, id); return deb.has(k) || Store.want.has(p) || Store.busy.has(p); }
-
-function writeFailed(code) {
-  if (code === 'invalid_argument') { App.readonly = true; conn('Değişiklikler kaydedilemiyor: bu defteri yalnızca görüntüleme izniniz var. Sayfa sahibinden sizi "Katkıda bulunan" olarak eklemesini isteyin.', null, 'write'); return; }
-  if (code === 'quota_exceeded') { conn('Kayıt alanı doldu; son değişiklikler kaydedilemedi.', { act: 'retry', t: 'Tekrar dene' }, 'write'); return; }
-  if (code === 'revoked' || code === 'not_granted' || /^capability/.test(code)) { conn('Bu defterle bağlantı kesildi; değişiklikler kaydedilemiyor. Yedeğinizi indirip saklayın.', null, 'write'); return; }
-  conn('Bazı değişiklikler kaydedilemedi (bağlantı sorunu).', { act: 'retry', t: 'Tekrar dene' }, 'write');
-}
 
 /* ---------- Uygulama durumu ---------- */
 const App = {
-  unlocked: false, started: false, gateMode: '', busyGate: false, triedKey: false, readonly: false,
-  view: 'liste', open: new Set(), groupIds: {}, connKind: '', deferred: false, inArtifact: false, dl: null,
-  ui: { fcat: 'all', fst: 'all', fside: 'all', fgrp: 'cat', folded: {}, gside: 'all' },
-  remote() {
-    clearTimeout(this.rt);
-    this.rt = setTimeout(() => {
-      if (!this.started) return;
-      if (editingDynamic()) { this.deferred = true; const M = model(); renderHero(M); renderStats(M); return; }
-      this.deferred = false; renderAll();
-    }, 80);
-  }
+  unlocked: false, started: false, gateMode: '', triedKey: false,
+  view: 'liste', open: new Set(), groupIds: {},
+  ui: { fcat: 'all', fst: 'all', fside: 'all', fgrp: 'cat', folded: {}, gside: 'all' }
 };
 const UIKEY = 'dugun-defteri-ui';
 try { const u = JSON.parse(localStorage.getItem(UIKEY) || 'null'); if (u && typeof u === 'object') Object.assign(App.ui, u, { folded: u.folded && typeof u.folded === 'object' ? u.folded : {} }); } catch (e) { /* yok */ }
 if (App.ui.fcat !== 'all' && !CAT[App.ui.fcat]) App.ui.fcat = 'all';
 const saveUI = () => { try { localStorage.setItem(UIKEY, JSON.stringify(App.ui)); } catch (e) { /* yok */ } };
-function editingDynamic() {
-  const a = document.activeElement;
-  return !!(a && a.matches && a.matches('input,textarea,select') && a.closest('#list .dt, #gList, #tList'));
-}
 
-function conn(msg, btn, kind = 'info') {
+function conn(msg, btn) {
   const c = $('#conn');
-  if (!msg) { c.hidden = true; c.innerHTML = ''; App.connKind = ''; return; }
+  if (!msg) { c.hidden = true; c.innerHTML = ''; return; }
   c.innerHTML = `<span>${esc(msg)}</span>${btn ? `<button type="button" class="btn ghost small" data-act="${esc(btn.act)}">${esc(btn.t)}</button>` : ''}`;
-  c.hidden = false; App.connKind = kind;
+  c.hidden = false;
 }
 function toast(msg, undo) {
   const t = $('#toast');
@@ -516,7 +374,6 @@ function gate(mode, o = {}) {
   document.body.classList.add('gated');
   let g = $('#gate');
   if (!g) { g = document.createElement('div'); g.id = 'gate'; g.className = 'gate'; document.body.prepend(g); }
-  const shared = Store.mode === 'db';
   const rem = Keep.ok ? '<label class="check"><input type="checkbox" name="rem"> Bu cihazda açık kalsın</label>' : '';
   const show = '<label class="check"><input type="checkbox" data-gact="show"> Şifreyi göster</label>';
   const msg = o.msg ? `<p class="gmsg" role="status">${esc(o.msg)}</p>` : '';
@@ -524,15 +381,13 @@ function gate(mode, o = {}) {
   switch (mode) {
     case 'loading':
       h = `<p class="gsub" role="status">${esc(o.msg || 'Defter açılıyor…')}</p>`; break;
-    case 'slow':
-      h = `<p class="gsub" role="status">${esc(o.msg || 'Bağlantı bekleniyor…')}</p>${o.local ? '<button type="button" class="btn ghost" data-gact="local">Bu tarayıcıda kaydederek devam et</button>' : ''}`; break;
     case 'nocrypto':
       h = '<h2>Bu tarayıcı şifrelemeyi desteklemiyor</h2><p class="gsub">Defter verilerinizi şifreleyerek sakladığı için güncel bir tarayıcı (Chrome, Safari, Firefox, Edge) ve güvenli bağlantı (https) gerekiyor.</p>'; break;
     case 'error':
-      h = `<h2>Defter açılamadı</h2><p class="gsub">Kayıtlara ulaşılamadı${o.code ? ` (${esc(o.code)})` : ''}. Sayfaya erişim izninizi ve bağlantınızı kontrol edip yeniden deneyin.</p><button type="button" class="btn" data-gact="reload">Yeniden dene</button>`; break;
+      h = `<h2>Defter açılamadı</h2><p class="gsub">Kayıtlar okunamadı. Sayfayı yenileyip yeniden deneyin.</p><button type="button" class="btn" data-gact="reload">Yeniden dene</button>`; break;
     case 'setup':
       h = `<h2>Defterinize şifre koyun</h2>${msg}
-        <p class="gsub">Listeniz, tutarlarınız, davetlileriniz ve takı kayıtlarınız bu şifreyle <b>şifrelenerek</b> saklanır. Şifreyi bilmeyen kimse içeriği okuyamaz${shared ? ', sayfaya erişebilen biri bile' : ''}.</p>
+        <p class="gsub">Listeniz, tutarlarınız, davetlileriniz ve takı kayıtlarınız bu şifreyle <b>şifrelenerek</b> saklanır. Şifreyi bilmeyen kimse içeriği okuyamaz.</p>
         <form class="gform" data-gform="setup" autocomplete="on">
           <input type="text" name="username" autocomplete="username" value="Düğün Defteri" class="sr" tabindex="-1" aria-hidden="true">
           <label>Şifre (en az 6 karakter)<input type="password" name="pw" autocomplete="new-password" minlength="6" required></label>
@@ -541,7 +396,7 @@ function gate(mode, o = {}) {
           <p class="gerr" role="alert"></p>
           <button class="btn" type="submit">Şifreyi oluştur ve başla</button>
         </form>
-        <p class="hint">Şifreyi unutursanız veriler <b>kurtarılamaz</b>; güvenli bir yere not edin.${shared ? ' Eşiniz de bu sayfayı aynı şifreyle açar.' : ''}</p>`; break;
+        <p class="hint">Şifreyi unutursanız veriler <b>kurtarılamaz</b>; güvenli bir yere not edin.</p>`; break;
     case 'unlock':
       h = `<h2>Defter kilitli</h2>${msg}
         <form class="gform" data-gform="unlock" autocomplete="on">
@@ -554,10 +409,10 @@ function gate(mode, o = {}) {
         <button type="button" class="linkbtn" data-gact="forgot">Şifremi unuttum</button>`; break;
     case 'forgot':
       h = `<h2>Şifrenizi mi unuttunuz?</h2>
-        <p class="gsub">Veriler şifrenizle şifrelendiği için şifre olmadan <b>hiç kimse</b> (biz dahil) onları açamaz. ${shared ? 'Eşiniz şifreyi biliyorsa ondan isteyin. ' : ''}Bir yedek dosyanız varsa yeni defter açtıktan sonra eski şifresiyle yükleyebilirsiniz.</p>
+        <p class="gsub">Veriler şifrenizle şifrelendiği için şifre olmadan <b>hiç kimse</b> (biz dahil) onları açamaz. Bir yedek dosyanız varsa yeni defter açtıktan sonra eski şifresiyle yükleyebilirsiniz.</p>
         <p class="gsub">Tek seçenek defteri tamamen silip yeni şifreyle baştan başlamak.</p>
         <form class="gform" data-gform="wipe">
-          <label class="check"><input type="checkbox" name="sure" required> Anladım, ${shared ? 'bu sayfadaki ' : 'bu tarayıcıdaki '}tüm kayıtlar kalıcı olarak silinecek</label>
+          <label class="check"><input type="checkbox" name="sure" required> Anladım, bu tarayıcıdaki tüm kayıtlar kalıcı olarak silinecek</label>
           <p class="gerr" role="alert"></p>
           <div class="btnrow"><button type="button" class="btn ghost" data-gact="back">Geri dön</button><button class="btn warn" type="submit">Her şeyi sil ve yeniden başla</button></div>
         </form>`; break;
@@ -574,20 +429,6 @@ function gbusy(f, on, label) {
   else { b.textContent = b.dataset.t || b.textContent; b.disabled = false; }
 }
 
-async function onLock(lock) {
-  const first = !Store.lockSeen;
-  Store.lockSeen = true; Store.lock = lock;
-  if (!App.unlocked) {
-    if (App.busyGate) return;
-    const m = App.gateMode;
-    if (first || m === 'slow' || m === 'loading' || (m === 'setup' && lock) || ((m === 'unlock' || m === 'forgot') && !lock)) afterLock();
-    return;
-  }
-  if (!lock) return lockNow({ wiped: true, msg: 'Defter başka bir cihazda tamamen silindi.' });
-  if (await Crypt.verify(lock)) { Crypt.lock = lock; return; }
-  lockNow({ wiped: true, msg: 'Defter başka bir cihazda yeni bir şifreyle yeniden oluşturuldu.' });
-}
-
 async function afterLock() {
   const lock = Store.lock;
   if (!lock) return gate('setup');
@@ -602,24 +443,17 @@ async function afterLock() {
 }
 
 async function unlocked(fresh) {
-  App.unlocked = true; App.readonly = false;
-  if (fresh) S = emptyState();
-  else if (Store.mode === 'db') { S = emptyState(); gate('loading', { msg: 'Defter açılıyor…' }); await Store.subscribeData(); }
-  else {
-    S = emptyState();
-    if (Store.localData) { try { S = norm(await Crypt.unseal(Store.localData)); } catch (e) { conn('Kayıtlı veriler okunamadı.'); } }
-  }
-  if (fresh && Store.mode === 'db') { gate('loading'); await Store.subscribeData(); }
+  App.unlocked = true;
+  S = emptyState();
+  if (!fresh && Store.localData) { try { S = norm(await Crypt.unseal(Store.localData)); } catch (e) { conn('Kayıtlı veriler okunamadı.'); } }
   if (!App.unlocked) return;
   start();
 }
 
 async function lockNow(o = {}) {
   if (!App.unlocked) return;
-  if (o.wiped) { cancelDeb(); Store.want.clear(); }
-  else { flushDeb(); if (Store.mode === 'local') await Store.saveLocalNow(); else await Store.drain(); }
+  flushDeb(); await Store.saveLocalNow();
   if (!o.keepKey) Keep.clear();
-  Store.unsubData();
   Crypt.forget();
   App.unlocked = false; App.started = false; App.triedKey = true; App.open.clear();
   S = emptyState();
@@ -640,40 +474,29 @@ async function submitGate(f) {
     const pw = f.pw.value, pw2 = f.pw2.value;
     if (pw.length < 6) return gerr(f, 'Şifre en az 6 karakter olmalı.');
     if (pw !== pw2) return gerr(f, 'İki şifre birbirini tutmuyor.');
-    gerr(f, ''); gbusy(f, true, 'Şifreleniyor…'); App.busyGate = true;
+    gerr(f, ''); gbusy(f, true, 'Şifreleniyor…');
     try {
-      if (Store.mode === 'db') {
-        const snap = await Store.db.doc(LOCK).get();
-        if (snap.exists && validLock(snap.data())) { Store.lock = clone(snap.data()); App.busyGate = false; gate('unlock', { msg: 'Bu defter için az önce bir şifre oluşturulmuş. O şifreyle açın.' }); return; }
-      }
       const lock = await Crypt.create(pw);
-      if (Store.mode === 'db') await Store.db.doc(LOCK).set(lock);
       Store.lock = lock;
       if (f.rem && f.rem.checked) Keep.set(Crypt.raw);
-      App.busyGate = false;
-      if (Store.mode === 'local') { S = emptyState(); await Store.saveLocalNow(); }
+      S = emptyState(); await Store.saveLocalNow();
       await unlocked(true);
       toast('Defteriniz hazır ve şifreli.');
     } catch (e) {
-      App.busyGate = false; Crypt.forget(); gbusy(f, false);
-      gerr(f, e && e.code === 'invalid_argument' ? 'Bu defteri oluşturma izniniz yok. Sayfa sahibinden sizi "Katkıda bulunan" olarak eklemesini isteyin.' : 'Kaydedilemedi; bağlantınızı kontrol edip tekrar deneyin.');
+      Crypt.forget(); gbusy(f, false);
+      gerr(f, 'Şifre oluşturulamadı; sayfayı yenileyip tekrar deneyin.');
     }
   } else if (kind === 'unlock') {
     const pw = f.pw.value;
     if (!pw) return;
-    gerr(f, ''); gbusy(f, true, 'Açılıyor…'); App.busyGate = true;
+    gerr(f, ''); gbusy(f, true, 'Açılıyor…');
     const ok = await Crypt.open(Store.lock, pw);
-    App.busyGate = false;
     if (!ok) { gbusy(f, false); gerr(f, 'Şifre yanlış.'); f.pw.select(); return; }
     if (f.rem && f.rem.checked) Keep.set(Crypt.raw);
     await unlocked(false);
   } else if (kind === 'wipe') {
     if (!f.sure.checked) return;
-    gbusy(f, true, 'Siliniyor…'); App.busyGate = true;
-    const ok = await Store.wipe((n, t) => { const b = f.querySelector('[type=submit]'); if (b) b.textContent = `Siliniyor… ${n}/${t}`; });
-    App.busyGate = false;
-    if (!ok) { gbusy(f, false); gerr(f, 'Bazı kayıtlar silinemedi. Silme izniniz olmayabilir ya da bağlantı koptu.'); return; }
-    Store.lock = null; App.triedKey = true;
+    Store.wipe(); App.triedKey = true;
     gate('setup', { msg: 'Defter silindi. Yeni bir şifre belirleyin.' });
   }
 }
@@ -683,20 +506,6 @@ async function boot() {
   initStatic();
   bindGate();
   if (!Crypt.ok) return gate('nocrypto');
-  gate('loading');
-  const cl = window.claude;
-  App.inArtifact = !!(cl && typeof cl.use === 'function');
-  if (App.inArtifact) {
-    cl.use('downloads').then(d => { App.dl = d || null; }).catch(() => {});
-    const dbP = cl.use('db').catch(() => null);
-    let db = await Promise.race([dbP, sleep(10000).then(() => 'wait')]);
-    if (db === 'wait') {
-      gate('slow', { msg: 'Ortak kayıt bağlantısı bekleniyor…', local: true });
-      db = await dbP;
-      if (App.choseLocal) return;
-    }
-    if (db) return Store.initDb(db);
-  }
   Store.initLocal();
 }
 
@@ -706,8 +515,7 @@ function start() {
   document.body.classList.remove('gated');
   const g = $('#gate'); if (g) g.remove();
   if (!bound) { bound = true; bindApp(); }
-  if (Store.mode === 'local' && App.inArtifact) conn('Bu görünümde ortak kayıt kullanılamıyor; veriler yalnızca bu tarayıcıda (şifreli) saklanıyor. Düzenli yedek alın.');
-  else if (Store.mode === 'local' && !Store.lsOK) conn('Bu tarayıcı kalıcı kayda izin vermiyor; sayfayı kapatınca değişiklikler kaybolur. Ayarlar\'dan yedek indirin.');
+  if (!Store.lsOK) conn('Bu tarayıcı kalıcı kayda izin vermiyor; sayfayı kapatınca değişiklikler kaybolur. Ayarlar\'dan yedek indirin.');
   setView((location.hash || '').slice(1) || App.view, true);
 }
 
@@ -1106,15 +914,8 @@ function renderSettings(M) {
   }
   $('#s-remember').checked = Keep.on();
   $('#s-remember').disabled = !Keep.ok;
-  const shared = Store.mode === 'db';
-  $('#secInfo').innerHTML = (shared
-    ? 'Defteriniz bu sayfanın veritabanında <b>şifrenizle şifrelenmiş</b> (AES-256) olarak saklanıyor. Sunucuda ve sayfayı görebilen herkeste yalnızca okunamaz şifreli metin bulunur; içeriği yalnızca şifreyi bilen açabilir.'
-    : 'Defteriniz bu tarayıcıda <b>şifrenizle şifrelenmiş</b> (AES-256) olarak saklanıyor; şifre olmadan okunamaz.')
-    + ' Şifre hiçbir yere gönderilmez ve kaybolursa kurtarılamaz. Ekrandan ayrılıp 15 dakika sonra dönerseniz defter kendiliğinden kilitlenir (cihazda açık kalsın seçili değilse).';
-  $('#storeInfo').innerHTML = shared
-    ? 'Değişiklikler anında kaydedilir. Eşiniz bu sayfaya <b>Katkıda bulunan</b> olarak erişebiliyorsa aynı şifreyle aynı defteri görür ve düzenler. Yedek dosyası da şifrelidir; CSV dışa aktarımı <b>şifresizdir</b>, dikkatli saklayın.'
-    : 'Kayıt bu cihazdaki tarayıcıdadır. Başka cihaza geçmek için yedeği indirip orada "Yedekten yükle" ile açın. Yedek dosyası şifrelidir (aynı şifreyle açılır); CSV dışa aktarımı <b>şifresizdir</b>.';
-  $('#printBtn').hidden = App.inArtifact;
+  $('#secInfo').innerHTML = 'Defteriniz bu tarayıcıda <b>şifrenizle şifrelenmiş</b> (AES-256) olarak saklanıyor; şifre olmadan okunamaz. Şifre hiçbir yere gönderilmez ve kaybolursa kurtarılamaz. Ekrandan ayrılıp 15 dakika sonra dönerseniz defter kendiliğinden kilitlenir (cihazda açık kalsın seçili değilse).';
+  $('#storeInfo').innerHTML = 'Kayıt bu cihazdaki tarayıcıdadır; sunucuya hiçbir şey gönderilmez. Başka cihaza geçmek için yedeği indirip orada "Yedekten yükle" ile açın. Yedek dosyası şifrelidir (aynı şifreyle açılır); CSV dışa aktarımı <b>şifresizdir</b>.';
 }
 function setVal(sel, v) { const el = $(sel); if (el && document.activeElement !== el && el.value !== String(v)) el.value = v; }
 function segSet(sel, v) { $$(sel + ' button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); }
@@ -1201,7 +1002,7 @@ function chpwDlg() {
       <label>Şu anki şifre<input type="password" name="cur" autocomplete="current-password" required></label>
       <label>Yeni şifre (en az 6 karakter)<input type="password" name="pw" autocomplete="new-password" required></label>
       <label>Yeni şifre tekrar<input type="password" name="pw2" autocomplete="new-password" required></label>
-      <p class="hint">Verileriniz yeniden şifrelenmez; yalnızca kilit anahtarı yeni şifreyle sarılır. ${Store.mode === 'db' ? 'Eşinize yeni şifreyi söylemeyi unutmayın. ' : ''}Eski şifreyle alınmış yedekler eski şifreyle açılmaya devam eder.</p>`,
+      <p class="hint">Verileriniz yeniden şifrelenmez; yalnızca kilit anahtarı yeni şifreyle sarılır. Eski şifreyle alınmış yedekler eski şifreyle açılmaya devam eder.</p>`,
     onOk: async (f, err) => {
       if (f.pw.value.length < 6) { err('Yeni şifre en az 6 karakter olmalı.'); return false; }
       if (f.pw.value !== f.pw2.value) { err('Yeni şifreler birbirini tutmuyor.'); return false; }
@@ -1217,13 +1018,6 @@ function chpwDlg() {
 
 /* ---------- Dışa / içe aktarım ---------- */
 async function download(filename, text, mime) {
-  if (App.inArtifact) {
-    if (App.dl) {
-      try { await App.dl.save({ filename, data: text }); return; }
-      catch (e) { if (e && e.code === 'declined') { toast('İndirme iptal edildi'); return; } }
-    }
-    return textDlg(filename, text, 'Bu görünümde dosya indirilemedi. Metni kopyalayıp bir dosyaya (' + esc(filename) + ') yapıştırarak saklayabilirsiniz.');
-  }
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
@@ -1288,16 +1082,9 @@ async function importText(text) {
   toast('Yedek yüklendi');
 }
 function replaceAll(n) {
-  const old = S;
   cancelDeb();
   S = n;
-  if (Store.mode === 'db') {
-    for (const col of ['items', 'guests', 'gifts']) {
-      for (const id of Object.keys(old[col])) if (!n[col][id]) Store.put(col, id, null);
-      for (const id of Object.keys(n[col])) Store.put(col, id, n[col][id]);
-    }
-    Store.put('settings', null, n.settings);
-  } else Store.saveLocalSoon();
+  Store.saveLocalSoon();
   App.open.clear();
   renderAll();
 }
@@ -1324,7 +1111,6 @@ function bindGate() {
     else if (a === 'forgot') gate('forgot');
     else if (a === 'back') gate(Store.lock ? 'unlock' : 'setup');
     else if (a === 'reload') location.reload();
-    else if (a === 'local') { App.choseLocal = true; Store.initLocal(); }
   });
 }
 
@@ -1407,8 +1193,6 @@ function bindApp() {
         break;
       case 'print': window.print(); break;
       case 'reset': resetData(); break;
-      case 'retry': Store.retryFailed(); break;
-      case 'reconnect': conn(''); Store.unsubData(); Store.subscribeData(); break;
       case 'syncguests': {
         const sum = guestSums(), g = S.settings.guests;
         ['nisan', 'kina', 'dugun'].forEach(e => { if (sum[e].inv) g[e] = sum[e].inv; });
@@ -1495,7 +1279,6 @@ function bindApp() {
     const el = e.target;
     if (el.matches && el.matches('.dt input[data-f=a], .dt input[data-f=p], .dt input[data-f=mx]')) { const n = money(el.value); el.value = n ? NF.format(n) : ''; }
     if (el.matches && el.matches('#v-butce input.dat')) setTimeout(() => { if (App.view === 'butce') renderBudget(model()); }, 0);
-    if (App.deferred) setTimeout(() => { if (App.deferred && !editingDynamic()) { App.deferred = false; renderAll(); } }, 300);
   });
 
   $('#gForm').addEventListener('submit', e => {
@@ -1526,7 +1309,7 @@ function bindApp() {
   /* kilit: 15 dk arka planda kalınca (cihazda açık kalsın kapalıysa) */
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = Date.now(); flushDeb(); if (Store.mode === 'local' && App.unlocked) Store.saveLocalNow(); }
+    if (document.hidden) { hiddenAt = Date.now(); flushDeb(); if (App.unlocked) Store.saveLocalNow(); }
     else if (App.unlocked && hiddenAt && Date.now() - hiddenAt > 15 * 60e3 && !Keep.on()) lockNow({ msg: 'Güvenlik için defter kilitlendi.', keepKey: true });
   });
   window.addEventListener('pagehide', () => { flushDeb(); });
@@ -1557,7 +1340,7 @@ function initStatic() {
     const ths = $$('thead th', tb).map(th => th.textContent);
     $$('tbody tr', tb).forEach(tr => $$('td', tr).forEach((td, i) => { if (!td.dataset.l) td.dataset.l = ths[i] || ''; }));
   });
-  if (!App.inArtifact && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !(window.claude)) {
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
 }
