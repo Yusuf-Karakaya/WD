@@ -4,10 +4,10 @@ Kız istemeden balayına, ev kurmaktan düğün sonrasına kadar evlenirken gere
 
 ## İçinde neler var
 
-- **267 hazır görev ve alınacak**, 20 bölümde. Bölümler şunlar:
+- **Üç etkinlik:** isteme, söz ve nişan aynı gün tek tören; kına gecesi; nikah ve düğün aynı gün (nikah düğün mekanında kıyılır).
+- **258 hazır görev ve alınacak**, 19 bölümde. Bölümler şunlar:
   - Planlama
-  - İsteme ve söz
-  - Nişan
+  - İsteme, söz ve nişan
   - Resmi nikah
   - Ev bulma, kira ve abonelikler
   - Beyaz eşya

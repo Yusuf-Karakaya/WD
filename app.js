@@ -74,8 +74,10 @@ const SIDE_S = { k: 'Kız', e: 'Erkek', o: 'Ortak' };
 const okSide = s => (s === 'k' || s === 'e' || s === 'o') ? s : '';
 const CAT = {}; D.cats.forEach((c, i) => CAT[c.id] = Object.assign({ i }, c));
 const EV = {}; D.events.forEach((e, i) => EV[e.id] = Object.assign({ i }, e));
-const GEV = ['isteme', 'nisan', 'kina', 'dugun'];
-const EV_CAT = { isteme: 'soz', nisan: 'nisan', kina: 'kina', nikah: 'resmi', dugun: 'dugun' };
+const GEV = ['nisan', 'kina', 'dugun'];
+const EV_CAT = { nisan: 'nisan', kina: 'kina', dugun: 'dugun' };
+/* eski kayıtlarda ayrı tutulan etkinlikler: isteme → nişan, nikah → düğün */
+const EV_OLD = { isteme: 'nisan', nikah: 'dugun' };
 const TUR = {
   ceyrek: { t: 'Çeyrek altın', f: 1.66, u: 'adet', ql: 'Adet' },
   yarim: { t: 'Yarım altın', f: 3.32, u: 'adet', ql: 'Adet' },
@@ -103,7 +105,7 @@ for (const c of D.cats) (D.items[c.id] || []).forEach((r, i) => {
 });
 
 /* ---------- Durum ---------- */
-const DEF = { gelin: '', damat: '', dset: '', dates: { isteme: '', nisan: '', kina: '', nikah: '', dugun: '' }, guests: { nisan: 100, kina: 80, dugun: 300 }, level: 'o', gold: D.goldDefault, opt: false, target: 0 };
+const DEF = { gelin: '', damat: '', dset: '', dates: { nisan: '', kina: '', dugun: '' }, guests: { nisan: 100, kina: 80, dugun: 300 }, level: 'o', gold: D.goldDefault, opt: false, target: 0 };
 const emptyState = () => ({ settings: clone(DEF), items: {}, guests: {}, gifts: {} });
 let S = emptyState();
 
@@ -144,12 +146,12 @@ function normGuest(v) {
   if (!v || typeof v !== 'object') return null;
   const ev = v.ev && typeof v.ev === 'object' ? v.ev : {};
   const o = { ad: str(v.ad, 80) || 'İsimsiz', n: Math.max(1, Math.round(num(v.n, 1, 999))), s: okSide(v.s) || 'o', gr: str(v.gr, 30), tel: str(v.tel, 30), ev: {}, r: RSVP[v.r] !== undefined ? v.r : '', ts: num(v.ts, 0, 1e15) };
-  for (const e of GEV) if (ev[e]) o.ev[e] = 1;
+  for (const e of Object.keys(ev)) { const k = EV_OLD[e] || e; if (ev[e] && GEV.includes(k)) o.ev[k] = 1; }
   return o;
 }
 function normGift(v) {
   if (!v || typeof v !== 'object') return null;
-  return { kim: str(v.kim, 80) || 'İsimsiz', s: okSide(v.s) || 'o', et: GEV.includes(v.et) ? v.et : 'dugun', tur: TUR[v.tur] ? v.tur : 'ceyrek', q: num(v.q, 0, 1e9), not: str(v.not, 200), ts: num(v.ts, 0, 1e15) };
+  return { kim: str(v.kim, 80) || 'İsimsiz', s: okSide(v.s) || 'o', et: GEV.includes(EV_OLD[v.et] || v.et) ? EV_OLD[v.et] || v.et : 'dugun', tur: TUR[v.tur] ? v.tur : 'ceyrek', q: num(v.q, 0, 1e9), not: str(v.not, 200), ts: num(v.ts, 0, 1e15) };
 }
 const NORM = { items: normItem, guests: normGuest, gifts: normGift };
 function norm(d) {
@@ -171,10 +173,9 @@ function evDates() {
   let dug = pd(d.dugun);
   if (!dug) { dug = addD(today0(), 300); while (dug.getDay() !== 6) dug = addD(dug, 1); est.dugun = 1; }
   r.dugun = dug;
-  r.nikah = pd(d.nikah) || (est.nikah = 1, dug);
   r.kina = pd(d.kina) || (est.kina = 1, addD(dug, -1));
   r.nisan = pd(d.nisan) || (est.nisan = 1, addD(dug, -150));
-  r.isteme = pd(d.isteme) || (est.isteme = 1, addD(r.nisan, -45));
+  r.nikah = r.dugun; r.isteme = r.nisan; /* aynı gün */
   return { d: r, est, sample: !!est.dugun };
 }
 function rng(it) {
@@ -846,7 +847,7 @@ function renderGuestSum() {
   $('#gtools').hidden = !G.length;
   if (!G.length) { $('#gSum').innerHTML = '<div class="empty"><p><b>Henüz davetli yok.</b></p><p>Aile aile ekleyin; kimin hangi etkinliğe çağrıldığını ve gelip gelmeyeceğini burada tutun.</p></div>'; return; }
   const sum = guestSums(), st = S.settings.guests;
-  let s = '<div class="minis">' + ['dugun', 'nisan', 'kina', 'isteme'].map(e => { const x = sum[e]; return `<div class="mini"><span>${esc(EV[e].s)}</span><b>${NF.format(x.inv)}</b><small>${x.inv ? (x.yes ? `kişi · ${x.yes} geliyor` : 'kişi davetli') : 'davetli yok'}</small></div>`; }).join('') + '</div>';
+  let s = '<div class="minis">' + ['dugun', 'nisan', 'kina'].map(e => { const x = sum[e]; return `<div class="mini"><span>${esc(EV[e].s)}</span><b>${NF.format(x.inv)}</b><small>${x.inv ? (x.yes ? `kişi · ${x.yes} geliyor` : 'kişi davetli') : 'davetli yok'}</small></div>`; }).join('') + '</div>';
   const diff = ['nisan', 'kina', 'dugun'].some(e => sum[e].inv && sum[e].inv !== st[e]);
   s += `<div class="subacts">${diff ? '<button type="button" class="linkbtn" data-act="syncguests">Bütçedeki kişi sayılarını bu listeye eşitle</button>' : ''}<button type="button" class="linkbtn" data-act="exportguests">Listeyi indir (Excel)</button></div>`;
   $('#gSum').innerHTML = s;
@@ -938,7 +939,9 @@ function dialog({ title, body = '', ok = 'Tamam', cancel = 'Vazgeç', danger = f
       } catch (err) { b.disabled = false; f.querySelector('.gerr').textContent = 'Bir hata oluştu.'; }
     });
     const x = f.querySelector('[data-x]'); if (x) x.addEventListener('click', () => end(null));
-    d.addEventListener('close', () => end(null), { once: true });
+    /* önceki pencerenin geç gelen 'close' olayı yeni pencereyi kapatmasın */
+    const onClose = () => { if (d.open) return; d.removeEventListener('close', onClose); end(null); };
+    d.addEventListener('close', onClose);
     d.showModal();
     const first = f.querySelector('input:not([type=checkbox]):not([type=radio]):not([readonly]), textarea:not([readonly])');
     if (first) first.focus();
@@ -1117,7 +1120,7 @@ function itemsCSV() {
   return csv(rows);
 }
 function guestsCSV() {
-  const rows = [['Ad', 'Kişi', 'Taraf', 'Grup', 'Telefon', 'Söz', 'Nişan', 'Kına', 'Düğün', 'Katılım']];
+  const rows = [['Ad', 'Kişi', 'Taraf', 'Grup', 'Telefon', ...GEV.map(e => EV[e].s), 'Katılım']];
   Object.values(S.guests).sort((a, b) => a.ad.localeCompare(b.ad, 'tr')).forEach(g => rows.push([g.ad, g.n, SIDE[g.s], g.gr, g.tel, ...GEV.map(e => g.ev[e] ? 'Evet' : ''), RSVP[g.r]]));
   return csv(rows);
 }

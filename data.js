@@ -15,19 +15,17 @@ window.DATA = {
   priceDate: '9 Aralık 2026',
   goldDefault: 6200,
 
+  /* İsteme, söz ve nişan aynı gün tek tören; nikah düğün günü, düğünde kıyılır. */
   events: [
-    { id: 'isteme', t: 'İsteme & söz', s: 'Söz' },
-    { id: 'nisan', t: 'Nişan', s: 'Nişan' },
+    { id: 'nisan', t: 'İsteme, söz & nişan', s: 'Söz & Nişan' },
     { id: 'kina', t: 'Kına gecesi', s: 'Kına' },
-    { id: 'nikah', t: 'Nikah', s: 'Nikah' },
-    { id: 'dugun', t: 'Düğün', s: 'Düğün' }
+    { id: 'dugun', t: 'Nikah & düğün', s: 'Nikah & Düğün' }
   ],
 
   cats: [
     { id: 'plan', t: 'Planlama & aile kararları', ref: 'dugun' },
-    { id: 'soz', t: 'Kız isteme & söz', ref: 'isteme' },
-    { id: 'nisan', t: 'Nişan', ref: 'nisan' },
-    { id: 'resmi', t: 'Resmi nikah işlemleri', ref: 'nikah' },
+    { id: 'nisan', t: 'İsteme, söz & nişan', ref: 'nisan' },
+    { id: 'resmi', t: 'Resmi nikah işlemleri', ref: 'dugun' },
     { id: 'ev', t: 'Ev bulma, kira & abonelikler', ref: 'dugun' },
     { id: 'beyaz', t: 'Beyaz eşya & elektronik', ref: 'dugun' },
     { id: 'mobilya', t: 'Mobilya & dekorasyon', ref: 'dugun' },
@@ -61,36 +59,24 @@ window.DATA = {
       ['Evlilik sonrası aylık gider planı (kira, fatura, mutfak, kredi taksitleri)', 90, 'o', 0, 0, { tip: 'Düğün borçları ve taksitlerle birlikte ilk yılın aylık bütçesini şimdiden çıkarın; düğün harcamalarını buna göre sınırlayın.' }]
     ],
 
-    soz: [
-      ['İsteme gününü ve saatini aileler arasında belirleyin', 14, 'o', 0, 0, { tip: 'Kız isteme kız evinde yapılır; erkek tarafının büyükleri gelir. Söz çoğu zaman aynı gün takılır.' }],
-      ['İsteme çiçeği', 1, 'e', 1500, 5000],
-      ['İsteme çikolatası (gümüş/kristal tepside)', 2, 'e', 1500, 6000],
-      ['Baklava / tatlı tepsisi', 2, 'e', 3500, 8000, { o: 1, tip: 'Son yıllarda çikolatanın yanına baklava tepsisi götürmek yaygınlaştı: 2 kg tepsi ~3.500 ₺, 3 kg ve üzeri 5.000 ₺\'den başlıyor (2026).' }],
-      ['Damat kahvesi tepsisi ve fincanları (tuzlu kahve)', 2, 'k', 500, 2500],
-      ['İsteme ikramı (pasta, kurabiye, çay)', 1, 'k', 2000, 8000, { tip: 'Kız evi ağırlar; ikram kız tarafındadır.' }],
-      ['Söz yüzüğü', 7, 'e', 6000, 30000, { tip: '14 ayar sade alyans modelleri ~12–18 bin ₺\'den, gümüş modeller ~4–5 bin ₺\'den başlıyor.' }],
-      ['Söz kurdelesi, makas ve yüzük tepsisi', 3, 'e', 300, 1500],
-      ['Söz elbisesi (gelin)', 14, 'e', 3000, 15000, { tip: 'Gelenekte söz elbisesi erkek tarafınca alınır.' }],
-      ['Damadın söz kıyafeti', 14, 'e', 3000, 12000],
-      ['Söz takısı (bilezik veya kolye)', 7, 'e', 0, 0, { g: [8, 20], tip: 'Söz töreninde erkek tarafı geline genellikle bir bilezik veya kolye takar. Tahmin, Bütçe sekmesindeki gram altın fiyatı ve işçilikle hesaplanır.' }],
-      ['Gelin bohçası (gecelik, sabahlık, iç çamaşırı, terlik, parfüm, makyaj seti, ayna-tarak)', 10, 'e', 8000, 30000, { tip: 'Erkek tarafı hazırlar. Bedenleri ve renk tercihini gelinin yakınlarından öğrenin.' }],
-      ['Damat bohçası (gömlek, kravat, pijama, tıraş seti, parfüm, cüzdan, kol düğmesi, terlik)', 10, 'k', 6000, 25000, { tip: 'Kız tarafı hazırlar.' }],
-      ['Bohça süsleri, bohça kutusu veya sepeti', 10, 'o', 800, 3000],
-      ['Söz fotoğrafçısı', 7, 'e', 3000, 10000, { o: 1 }],
-      ['Söz organizasyonu / mekan (evde yapılmıyorsa)', 21, 'e', 5000, 40000, { o: 1, tip: 'Söz organizasyonu gelenekte erkek tarafına aittir; evde yapılırsa masraf ikramla sınırlı kalır.' }]
-    ],
-
     nisan: [
-      ['Nişan tarihini ve yerini belirleyin (ev, salon, restoran, bahçe)', 75, 'o', 0, 0],
-      ['Nişan mekanı ve organizasyon paketi', 60, 'k', 5000, 110000, { tip: 'Gelenekte nişan organizasyonu kız tarafındadır. 2026 teklifleri: mekan 5.000–110.000 ₺; 100 kişilik nişan için 10–80 bin ₺; evde nişan organizasyonu 3.700–30.000 ₺ (Armut).' }],
-      ['Nişan ikramı (kişi başı pasta-kokteyl veya yemek)', 30, 'k', 150, 900, { per: 'nisan', tip: 'Kokteyl / pasta-meşrubat ikramı alt sınıra, oturmalı yemek üst sınıra yakındır.' }],
+      ['Söz-nişan tarihini ve yerini belirleyin (ev, salon, restoran, bahçe)', 75, 'o', 0, 0, { id: 'nisan-nisan-tarihini-ve-yerini-belirleyin-ev-sal', tip: 'Kız isteme, söz ve nişan aynı gün tek törende yapılacak: önce büyükler kızı ister, ardından yüzükler takılır. Erkek tarafının büyükleri gelir; yüzükleri genellikle bir aile büyüğü takar.' }],
+      ['Nişan mekanı ve organizasyon paketi', 60, 'k', 5000, 110000, { tip: 'Gelenekte nişan organizasyonu kız tarafındadır; isteme de aynı mekanda yapılır. 2026 teklifleri: mekan 5.000–110.000 ₺; 100 kişilik nişan için 10–80 bin ₺; evde nişan organizasyonu 3.700–30.000 ₺ (Armut).' }],
+      ['Nişan ikramı (kişi başı pasta-kokteyl veya yemek)', 30, 'k', 150, 900, { per: 'nisan', tip: 'Kokteyl / pasta-meşrubat ikramı alt sınıra, oturmalı yemek üst sınıra yakındır. İsteme ikramı da buna dahildir.' }],
       ['Nişan pastası', 7, 'k', 2500, 12000],
-      ['Nişan elbisesi (gelin)', 45, 'e', 5000, 40000, { tip: 'Gelenekte nişan elbisesi ve aksesuarları erkek tarafınca alınır. Kiralama da bir seçenek.' }],
+      ['İsteme çiçeği', 1, 'e', 1500, 5000, { id: 'soz-isteme-cicegi' }],
+      ['İsteme çikolatası (gümüş/kristal tepside)', 2, 'e', 1500, 6000, { id: 'soz-isteme-cikolatasi-gumus-kristal-tepside' }],
+      ['Baklava / tatlı tepsisi', 2, 'e', 3500, 8000, { id: 'soz-baklava-tatli-tepsisi', o: 1, tip: 'Son yıllarda çikolatanın yanına baklava tepsisi götürmek yaygınlaştı: 2 kg tepsi ~3.500 ₺, 3 kg ve üzeri 5.000 ₺\'den başlıyor (2026).' }],
+      ['Damat kahvesi tepsisi ve fincanları (tuzlu kahve)', 2, 'k', 500, 2500, { id: 'soz-damat-kahvesi-tepsisi-ve-fincanlari-tuzlu-ka' }],
+      ['Nişan elbisesi (gelin)', 45, 'e', 5000, 40000, { tip: 'Söz ve nişan birlikte yapıldığı için tek elbise yeterli. Gelenekte nişan elbisesi ve aksesuarları erkek tarafınca alınır; kiralama da bir seçenek.' }],
       ['Gelinin nişan ayakkabısı ve çantası', 30, 'e', 2000, 8000],
       ['Damadın nişan takımı', 30, 'e', 5000, 25000, { tip: 'Bazı yörelerde kız tarafı alır.' }],
-      ['Nişan yüzükleri (alyans çifti)', 30, 'e', 12000, 60000, { tip: '14 ayar sade alyans çiftleri ~12–18 bin ₺\'den başlıyor; taşlı, 18–22 ayar veya markalı modellerde fiyat 60 bin ₺ ve üstüne çıkıyor. Ayar, gram ve işçiliği faturaya yazdırın.' }],
-      ['Nişan takı seti (kolye, küpe, bilezik)', 30, 'e', 0, 0, { g: [8, 30], tip: 'Erkek tarafı nişanda geline takı seti takar. Tahmin 22 ayar gram fiyatı + işçilikle hesaplanır; 14 ayar setler daha uygundur.' }],
+      ['Nişan yüzükleri (alyans çifti)', 30, 'e', 12000, 60000, { tip: 'Söz ve nişan birlikte yapıldığı için ayrıca söz yüzüğü gerekmez. 14 ayar sade alyans çiftleri ~12–18 bin ₺\'den başlıyor; taşlı, 18–22 ayar veya markalı modellerde fiyat 60 bin ₺ ve üstüne çıkıyor. Ayar, gram ve işçiliği faturaya yazdırın.' }],
+      ['Nişan takı seti (kolye, küpe, bilezik)', 30, 'e', 0, 0, { g: [8, 30], tip: 'Erkek tarafı nişanda geline takı seti takar; söz takısı ayrıca alınmaz. Tahmin 22 ayar gram fiyatı + işçilikle hesaplanır; 14 ayar setler daha uygundur.' }],
       ['Nişan kurdelesi, makas ve yüzük tepsisi', 7, 'o', 500, 2500, { tip: 'Hazır nişan tepsi setleri ~529–975 ₺.' }],
+      ['Gelin bohçası (gecelik, sabahlık, iç çamaşırı, terlik, parfüm, makyaj seti, ayna-tarak)', 10, 'e', 8000, 30000, { id: 'soz-gelin-bohcasi-gecelik-sabahlik-ic-camasiri-t', tip: 'Erkek tarafı hazırlar. Bedenleri ve renk tercihini gelinin yakınlarından öğrenin.' }],
+      ['Damat bohçası (gömlek, kravat, pijama, tıraş seti, parfüm, cüzdan, kol düğmesi, terlik)', 10, 'k', 6000, 25000, { id: 'soz-damat-bohcasi-gomlek-kravat-pijama-tiras-set', tip: 'Kız tarafı hazırlar.' }],
+      ['Bohça süsleri, bohça kutusu veya sepeti', 10, 'o', 800, 3000, { id: 'soz-bohca-susleri-bohca-kutusu-veya-sepeti' }],
       ['Nişan masası süsleri ve dekor (balon, çiçek, isimlik, karşılama panosu)', 14, 'k', 1000, 15000],
       ['Gelin saç ve makyaj (nişan)', 7, 'e', 5000, 15000],
       ['Nişan fotoğraf ve video çekimi', 21, 'k', 5000, 25000],
@@ -102,17 +88,17 @@ window.DATA = {
     ],
 
     resmi: [
-      ['Nikah tarihi ve salonu için belediyeden rezervasyon', 180, 'o', 0, 0, { tip: 'Birçok belediye başvuruyu nikahtan 6 ay önce almaya başlıyor; yaz cumartesileri hızla doluyor. Nikah ücretinin ödeme şeklini (vezne/online) sorun.' }],
+      ['Nikahı düğün mekanında kıydırmak için belediyeden gün ve memur ayırtın', 180, 'o', 0, 0, { id: 'resmi-nikah-tarihi-ve-salonu-icin-belediyeden-re', tip: 'Nikah düğün günü, düğün mekanında kıyılacak. Belediyelerin evlendirme memurluğu nikah salonu dışında (düğün salonu, otel, bahçe) nikah kıyabiliyor; bunun için ayrıca başvuru ve genellikle daha yüksek bir ücret isteniyor. Birçok belediye başvuruyu 6 ay önceden alıyor; yaz cumartesileri hızla doluyor. Mekanın nikah için masa, ses düzeni ve şahit sandalyesi sağladığını teyit edin.' }],
       ['Nüfus cüzdanlarının (çipli kimlik) geçerliliğini kontrol edin', 60, 'o', 0, 0],
       ['Evlilik öncesi sağlık raporu (aile hekimi)', 45, 'o', 0, 0, { tip: 'Türk Medeni Kanunu gereği zorunlu. Kayıtlı olduğunuz aile hekimine mümkünse birlikte gidin. Sağlık Bakanlığı\'nın Evlilik Öncesi Hemoglobinopati Tarama Programı kapsamında erkek adaydan kan alınır (talasemi / orak hücre taşıyıcılığı); sonuç birkaç gün sürebilir.' }],
       ['Gerekirse genetik danışmanlık (iki aday da taşıyıcıysa)', 40, 'o', 0, 0, { o: 1, tip: 'Taramada taşıyıcılık çıkarsa aile hekimi kadın adayı da test eder ve sizi danışmanlığa yönlendirir. SMA gibi ek genetik taramalar özel hastanelerde paket olarak yapılıyor.' }],
       ['Vesikalık fotoğraflar (her biriniz için 4–6 adet)', 40, 'o', 300, 1000, { tip: 'Adet ve fotoğraf ölçüsünü belediyenizin evlendirme memurluğuna sorun.' }],
       ['Evlenme başvurusu: evlendirme memurluğuna birlikte gidin', 30, 'o', 0, 0, { tip: 'Genellikle istenenler: kimlik kartları, sağlık raporları, vesikalık fotoğraflar; evlenme beyannamesi memurlukta doldurulur. Belgeler ve geçerlilik süreleri belediyeye göre değişebilir; başvurudan önce telefonla teyit edin.' }],
       ['Başka ilçede kıyılacaksa evlenme izin belgesi', 30, 'o', 300, 1000, { o: 1, tip: 'Başvuruyu bir belediyede yapıp nikahı başka yerde kıyacaksanız izin belgesi gerekir (örnek: Erbaa 2025 tarifesi 500 ₺).' }],
-      ['Nikah ücreti (belediye)', 30, 'o', 1500, 9000, { tip: 'Türkiye geneli ortalama 1.500–5.000 ₺. İstanbul Kadıköy: hafta içi 5.710 ₺, hafta sonu 8.710 ₺. Mesai dışı ve özel salon nikahları daha pahalı.' }],
+      ['Nikah ücreti (belediye, düğün mekanında)', 30, 'o', 1500, 9000, { tip: 'Nikah salonunda Türkiye geneli ortalama 1.500–5.000 ₺; İstanbul Kadıköy hafta içi 5.710 ₺, hafta sonu 8.710 ₺. Düğün mekanında, mesai dışında veya hafta sonu kıyılan nikahlar daha pahalıdır; kendi belediyenizin tarifesini sorup tutarı güncelleyin.' }],
       ['Aile cüzdanı ücreti', 30, 'o', 1200, 1300, { tip: '2026 aile cüzdanı ücreti yaklaşık 1.202 ₺.' }],
       ['Nikah şahitleri (her taraftan bir kişi, kimlikleriyle)', 14, 'o', 0, 0, { tip: 'Şahitler reşit ve ayırt etme gücüne sahip olmalı; nikah günü kimliklerini yanlarında getirmeleri gerekir.' }],
-      ['Nikah masası süslemesi ve nikah şekeri masası', 14, 'o', 2000, 15000, { o: 1 }],
+      ['Düğünde nikah masası süslemesi ve nikah şekeri masası', 14, 'o', 2000, 15000, { o: 1, tip: 'Salon paketinde nikah masası dahil olabilir; sorun.' }],
       ['Mal rejimi kararı (isteğe bağlı mal rejimi sözleşmesi)', 45, 'o', 0, 6000, { o: 1, tip: 'Sözleşme yapılmazsa yasal mal rejimi "edinilmiş mallara katılma"dır. Farklı bir rejim (mal ayrılığı vb.) istiyorsanız evlenmeden önce noterde sözleşme yapılabilir veya evlenme başvurusunda yazılı olarak bildirilebilir.' }],
       ['Yabancı uyruklu eş için belgeler (bekarlık belgesi, apostil, yeminli tercüme)', 90, 'o', 5000, 25000, { o: 1, tip: 'Belgelerin hazırlanması ve onayı haftalar sürebilir; konsolosluk ve belediye listesini erken alın.' }],
       ['Dini nikah (isteğe bağlı)', 7, 'o', 0, 3000, { o: 1, tip: 'Dini nikah resmi nikahtan sonra kıyılmalıdır. 2017\'den beri il ve ilçe müftülükleri de resmi nikah kıyabiliyor.' }]
@@ -327,7 +313,7 @@ window.DATA = {
       ['Çocuk köşesi / animatör', 30, 'o', 3000, 12000, { o: 1 }],
       ['Sağdıç ve nedimelere hediye', 14, 'o', 2000, 10000, { o: 1 }],
       ['Oturma planı ve masa isimlikleri', 14, 'o', 500, 3000],
-      ['Düğün günü akış planı (gelin alma, fotoğraf, giriş, ilk dans, pasta, takı)', 14, 'o', 0, 0, { tip: 'Saat saat bir akış yazın ve fotoğrafçı, DJ ve salon yetkilisiyle paylaşın.' }],
+      ['Düğün günü akış planı (gelin alma, fotoğraf, giriş, nikah, ilk dans, pasta, takı)', 14, 'o', 0, 0, { id: 'dugun-dugun-gunu-akis-plani-gelin-alma-fotograf', tip: 'Saat saat bir akış yazın ve fotoğrafçı, DJ, salon yetkilisi ve nikah memuruyla paylaşın. Nikah genellikle girişten sonra, takı ve pastadan önce kıyılır; memurun saatine göre planlayın.' }],
       ['Mekan ve tedarikçilerle son teyit (saat, kişi sayısı, ödeme)', 7, 'o', 0, 0],
       ['Bahşişler (garson, şoför, davulcu)', 1, 'e', 2000, 10000]
     ],

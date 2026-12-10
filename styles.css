@@ -158,7 +158,7 @@ label.chip:has(input:focus-visible) { outline: 2px solid var(--red); outline-off
 .sum .prog { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0 6px; font-size: 14px; color: #fde9ee; }
 .sum .ribbon { background: rgba(255,255,255,.18); }
 .sum .ribbon i { background: var(--goldf); }
-.evrow { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.evrow { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .evrow button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 6px 2px; border: 0; border-radius: 10px; background: rgba(255,255,255,.08); color: #fff; cursor: pointer; }
 .evrow button:hover { background: rgba(255,255,255,.16); }
 .evrow button:focus-visible { outline: 2px solid var(--goldf); outline-offset: 1px; }
@@ -272,7 +272,7 @@ details.panel[open] > summary::after { transform: rotate(-90deg); }
 details.panel[open] > summary { margin-bottom: 10px; }
 
 /* ---------- Davetliler ve takılar ---------- */
-.minis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .mini { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
 .mini span { display: block; font-size: 13px; color: var(--mute); font-weight: 600; }
 .mini b { display: block; font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -364,7 +364,6 @@ dialog textarea { min-height: 160px; font-size: 13px; font-family: ui-monospace,
 
 /* ---------- Telefon ---------- */
 @media (max-width: 600px) {
-  .minis { grid-template-columns: repeat(2, 1fr); }
   .dt { padding-left: 16px; }
   .toolbar .btn { padding: 8px 12px; }
   #gtools { flex-wrap: wrap; }
